@@ -7,6 +7,7 @@
 // Fault texts come from Open CAFD Map's shipped table (data\dtc\, built from ISTA by ocm\dtc_tables.py), by
 // diagnostic address + fault code. Loaded by tools.js. Nothing here touches coding data, the FA or the SVT.
 (function (h) {
+  var tr = h.tr;
   var System = java.lang.System, File = java.io.File, Sw = javax.swing, Awt = java.awt;
   var log = h.log, cls = h.cls;
   var TESTER = 0xF4, FUNCTIONAL = 0xDF;
@@ -348,17 +349,17 @@
     var root = new Sw.JPanel(new Awt.BorderLayout(0, 6));
     root.setBorder(Sw.BorderFactory.createEmptyBorder(4, 4, 4, 4));
     var top = new Sw.JPanel(new Awt.GridBagLayout());
-    top.setBorder(Sw.BorderFactory.createTitledBorder("DTC"));
+    top.setBorder(Sw.BorderFactory.createTitledBorder(tr("DTC", "故障码")));
     var GBC = Awt.GridBagConstraints;
     function gbc(x, y, wx, w) {
       var c = new GBC(); c.gridx = x; c.gridy = y; c.weightx = wx; c.gridwidth = w || 1;
       c.fill = wx ? GBC.HORIZONTAL : GBC.NONE; c.insets = new Awt.Insets(2, 4, 2, 4); c.anchor = GBC.WEST; return c;
     }
     var gw = new Sw.JTextField(esysUrl() || "", 22);
-    var bFromEsys = new Sw.JButton("From E-Sys"), bRead = new Sw.JButton("Read faults"), bClear = new Sw.JButton("Clear all faults...");
-    var info = new Sw.JCheckBox("Also clear info memory", false);
-    var status = new Sw.JLabel("Connect E-Sys to the car, then Read faults.");
-    top.add(new Sw.JLabel("Gateway"), gbc(0, 0, 0)); top.add(gw, gbc(1, 0, 0.4)); top.add(bFromEsys, gbc(2, 0, 0));
+    var bFromEsys = new Sw.JButton(tr("From E-Sys", "来自 E-Sys")), bRead = new Sw.JButton(tr("Read faults", "读取故障码")), bClear = new Sw.JButton(tr("Clear all faults...", "清除全部故障码..."));
+    var info = new Sw.JCheckBox(tr("Also clear info memory", "同时清除信息存储器"), false);
+    var status = new Sw.JLabel(tr("Connect E-Sys to the car, then Read faults.", "先用 E-Sys 连接车辆，再读取故障码。"));
+    top.add(new Sw.JLabel(tr("Gateway", "网关")), gbc(0, 0, 0)); top.add(gw, gbc(1, 0, 0.4)); top.add(bFromEsys, gbc(2, 0, 0));
     top.add(bRead, gbc(3, 0, 0)); top.add(bClear, gbc(4, 0, 0)); top.add(info, gbc(5, 0, 0));
     top.add(status, gbc(0, 1, 1, 6));
     root.add(top, Awt.BorderLayout.NORTH);
@@ -481,8 +482,9 @@
     });
     bRead.addActionListener(function () { work("Reading", function (s, addrs) { readInto(s, addrs); }); });
     bClear.addActionListener(function () {
-      var msg = "Clear all faults" + (info.isSelected() ? " and the info memory" : "") + "?";
-      if (Sw.JOptionPane.showConfirmDialog(root, msg, "Clear all faults", Sw.JOptionPane.OK_CANCEL_OPTION,
+      var msg = info.isSelected() ? tr("Clear all faults and the info memory?", "清除全部故障码和信息存储器？") :
+                                    tr("Clear all faults?", "清除全部故障码？");
+      if (Sw.JOptionPane.showConfirmDialog(root, msg, tr("Clear all faults", "清除全部故障码"), Sw.JOptionPane.OK_CANCEL_OPTION,
                                            Sw.JOptionPane.QUESTION_MESSAGE) !== Sw.JOptionPane.OK_OPTION) return;
       var withInfo = info.isSelected();
       work("Clearing", function (s, addrs) {

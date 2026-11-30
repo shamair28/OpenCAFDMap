@@ -7,6 +7,7 @@
 // Apply hands the edited FA to E-Sys's FA editor (E-Sys marks it changed); saving it and writing it to the car stay in
 // E-Sys, as always. Nothing here writes to the car. Loaded by tools.js.
 (function (h) {
+  var tr = h.tr;
   var System = java.lang.System, File = java.io.File, Sw = javax.swing, Awt = java.awt;
   var log = h.log, cls = h.cls;
   var DATA = new File(h.dataDir, "fa");
@@ -321,18 +322,18 @@
 
     // --- top: source, type key, build date, I-step
     var top = new Sw.JPanel(new Awt.GridBagLayout());
-    top.setBorder(Sw.BorderFactory.createTitledBorder("FA / VO Helper (Open CAFD Map)"));
-    var src = new Sw.JLabel("No FA yet: read E-Sys's FA (Coding > Vehicle order) or open an FA file.");
-    var bRead = new Sw.JButton("Read from E-Sys"), bOpen = new Sw.JButton("Open FA file...");
+    top.setBorder(Sw.BorderFactory.createTitledBorder(tr("FA / VO Helper (Open CAFD Map)", "FA / VO 助手（Open CAFD Map）")));
+    var src = new Sw.JLabel(tr("No FA yet: read E-Sys's FA (Coding > Vehicle order) or open an FA file.", "还没有 FA：读取 E-Sys 中的 FA（设码 > 车辆订单），或打开 FA 文件。"));
+    var bRead = new Sw.JButton(tr("Read from E-Sys", "从 E-Sys 读取")), bOpen = new Sw.JButton(tr("Open FA file...", "打开 FA 文件..."));
     var tkBox = new Sw.JComboBox(); tkBox.setEditable(true); tkBox.setPrototypeDisplayValue("8888  G20 · 330i xDrive · SEDAN · USA · AWD · B46 ·····");
     var tkInfo = new Sw.JLabel(" ");
     var dateField = new Sw.JTextField(5); dateField.setToolTipText("Build date as in the FA: MMYY, e.g. 0722 = July 2022");
     var iStepBox = new Sw.JComboBox(); iStepBox.setPrototypeDisplayValue("S18A-26-07-560 ····");
-    var only = new Sw.JCheckBox("Only this type key's options", true);
+    var only = new Sw.JCheckBox(tr("Only this type key's options", "仅此型号代码的配置"), true);
     top.add(src, gbc(0, 0, 1, GBC.HORIZONTAL, 4)); top.add(bRead, gbc(4, 0, 0)); top.add(bOpen, gbc(5, 0, 0));
-    top.add(new Sw.JLabel("Type key"), gbc(0, 1, 0)); top.add(tkBox, gbc(1, 1, 0.5, GBC.HORIZONTAL));
-    top.add(new Sw.JLabel("Build date (MMYY)"), gbc(2, 1, 0)); top.add(dateField, gbc(3, 1, 0));
-    top.add(new Sw.JLabel("I-step"), gbc(4, 1, 0)); top.add(iStepBox, gbc(5, 1, 0));
+    top.add(new Sw.JLabel(tr("Type key", "型号代码")), gbc(0, 1, 0)); top.add(tkBox, gbc(1, 1, 0.5, GBC.HORIZONTAL));
+    top.add(new Sw.JLabel(tr("Build date (MMYY)", "生产日期（月年）")), gbc(2, 1, 0)); top.add(dateField, gbc(3, 1, 0));
+    top.add(new Sw.JLabel(tr("I-step", "I 级")), gbc(4, 1, 0)); top.add(iStepBox, gbc(5, 1, 0));
     top.add(tkInfo, gbc(0, 2, 1, GBC.HORIZONTAL, 4)); top.add(only, gbc(4, 2, 0, GBC.NONE, 2));
     root.add(top, Awt.BorderLayout.NORTH);
 
@@ -383,7 +384,7 @@
       var p = new Sw.JPanel(new Awt.BorderLayout(0, 2));
       var head = new Sw.JPanel(new Awt.BorderLayout(4, 0));
       head.add(label, Awt.BorderLayout.NORTH);
-      head.add(new Sw.JLabel("Search"), Awt.BorderLayout.WEST); head.add(search, Awt.BorderLayout.CENTER);
+      head.add(new Sw.JLabel(tr("Search", "搜索")), Awt.BorderLayout.WEST); head.add(search, Awt.BorderLayout.CENTER);
       p.add(head, Awt.BorderLayout.NORTH); p.add(new Sw.JScrollPane(table), Awt.BorderLayout.CENTER);
       var col = { kind: kind, title: title, panel: p, label: label, model: model, table: table, search: search,
                   set: function (r) { rows = r; model.fireTableDataChanged(); } };
@@ -405,8 +406,8 @@
 
     // --- bottom: PsdZ check, Apply, Save
     var bottom = new Sw.JPanel(new Awt.FlowLayout(Awt.FlowLayout.LEFT, 6, 2));
-    var bCafd = new Sw.JButton("Check CAFDs (PsdZ)"), bApply = new Sw.JButton("Apply to E-Sys FA"),
-        bSave = new Sw.JButton("Save FA as..."), bRevert = new Sw.JButton("Revert");
+    var bCafd = new Sw.JButton(tr("Check CAFDs (PsdZ)", "检查 CAFD（PsdZ）")), bApply = new Sw.JButton(tr("Apply to E-Sys FA", "应用到 E-Sys FA")),
+        bSave = new Sw.JButton(tr("Save FA as...", "FA 另存为...")), bRevert = new Sw.JButton(tr("Revert", "还原"));
     bCafd.setToolTipText("Calculate the target SVT for this FA with E-Sys's PsdZ and list CAFDs your psdzdata doesn't have");
     bApply.setToolTipText("Hand the edited FA to E-Sys's FA editor (E-Sys marks it changed; save or write it in E-Sys as usual)");
     var status = new Sw.JLabel(" ");

@@ -19,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import appicon  # noqa: E402
 import bc_tool as bt  # noqa: E402
+import config  # noqa: E402
+from ui_language import translator  # noqa: E402
 
 
 def scrolled(parent, widget_factory):
@@ -58,7 +60,8 @@ def run_captured(fn, *args):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("BimmerCode Backup Editor - Open CAFD Map")
+        self.tr = translator(config.load().get("ui_language"))
+        self.title(self.tr("BimmerCode Backup Editor - Open CAFD Map"))
         appicon.apply(self)
         self.geometry("1500x850")
         bt.ensure_workspace()
@@ -76,14 +79,14 @@ class App(tk.Tk):
         top = ttk.Frame(self, padding=4)
         top.pack(fill="x")
         self.top_buttons = [
-            ttk.Button(top, text="Refresh", command=self.refresh_backups),
-            ttk.Button(top, text="Diff 2 selected backups", command=self.diff_selected),
-            ttk.Button(top, text="Check originals", command=self.check_originals),
-            ttk.Button(top, text="Open out folder", command=lambda: os.startfile(bt.OUT)),
-            ttk.Button(top, text="Import new backups from source folder", command=self.import_new)]
+            ttk.Button(top, text=self.tr("Refresh"), command=self.refresh_backups),
+            ttk.Button(top, text=self.tr("Diff 2 selected backups"), command=self.diff_selected),
+            ttk.Button(top, text=self.tr("Check originals"), command=self.check_originals),
+            ttk.Button(top, text=self.tr("Open out folder"), command=lambda: os.startfile(bt.OUT)),
+            ttk.Button(top, text=self.tr("Import new backups from source folder"), command=self.import_new)]
         for i, b in enumerate(self.top_buttons):
             b.pack(side="left", padx=4 if i % 2 else 0)
-        self.status = tk.StringVar(value="Select a backup on the left.")
+        self.status = tk.StringVar(value=self.tr("Select a backup on the left."))
         ttk.Label(top, textvariable=self.status).pack(side="left", padx=12)
 
         pan = ttk.PanedWindow(self, orient="horizontal")
@@ -91,11 +94,11 @@ class App(tk.Tk):
 
         # backups
         lf = ttk.Frame(pan)
-        ttk.Label(lf, text="Backups (ctrl-click two for Diff)").pack(anchor="w")
+        ttk.Label(lf, text=self.tr("Backups (ctrl-click two for Diff)")).pack(anchor="w")
         fr, self.tb = scrolled(lf, lambda p: ttk.Treeview(p, columns=("src", "diag", "ecu", "cafd", "date"),
                                                           show="headings", selectmode="extended"))
         for c, w in (("src", 40), ("diag", 45), ("ecu", 130), ("cafd", 170), ("date", 115)):
-            self.tb.heading(c, text=c)
+            self.tb.heading(c, text=self.tr(c))
             self.tb.column(c, width=w, minwidth=w, stretch=False)
         fr.pack(fill="both", expand=True)
         self.tb.bind("<<TreeviewSelect>>", self.on_backup_select)
@@ -105,25 +108,25 @@ class App(tk.Tk):
         mf = ttk.Frame(pan)
         flt = ttk.Frame(mf)
         flt.pack(fill="x")
-        ttk.Label(flt, text="Search").pack(side="left")
+        ttk.Label(flt, text=self.tr("Search")).pack(side="left")
         self.q = tk.StringVar()
         e = ttk.Entry(flt, textvariable=self.q, width=28)
         e.pack(side="left", padx=4)
         e.bind("<Return>", lambda _e: self.fill_params())
-        ttk.Label(flt, text="Group").pack(side="left")
+        ttk.Label(flt, text=self.tr("Group")).pack(side="left")
         self.grp = ttk.Combobox(flt, width=26, state="readonly")
         self.grp.pack(side="left", padx=4)
         self.grp.bind("<<ComboboxSelected>>", lambda _e: self.fill_params())
         self.named_only = tk.BooleanVar()
-        ttk.Checkbutton(flt, text="named only", variable=self.named_only, command=self.fill_params).pack(side="left")
+        ttk.Checkbutton(flt, text=self.tr("named only"), variable=self.named_only, command=self.fill_params).pack(side="left")
         self.staged_only = tk.BooleanVar()
-        ttk.Checkbutton(flt, text="staged only", variable=self.staged_only, command=self.fill_params).pack(side="left")
-        ttk.Button(flt, text="Apply filter", command=self.fill_params).pack(side="left", padx=4)
+        ttk.Checkbutton(flt, text=self.tr("staged only"), variable=self.staged_only, command=self.fill_params).pack(side="left")
+        ttk.Button(flt, text=self.tr("Apply filter"), command=self.fill_params).pack(side="left", padx=4)
         fr, self.tp = scrolled(mf, lambda p: ttk.Treeview(p, columns=("grp", "name", "value", "label", "staged"),
                                                           show="headings", selectmode="browse"))
         # fixed column widths (no stretch): wider content side-scrolls instead of being squeezed
         for c, w in (("grp", 190), ("name", 300), ("value", 260), ("label", 380), ("staged", 200)):
-            self.tp.heading(c, text=c)
+            self.tp.heading(c, text=self.tr(c))
             self.tp.column(c, width=w, minwidth=60, stretch=False)
         self.tp.tag_configure("staged", background="#ffe9a8")
         self.tp.tag_configure("system", foreground="#888888")
@@ -135,17 +138,17 @@ class App(tk.Tk):
         rf = ttk.Frame(pan, padding=4)
         fr, self.detail = scrolled(rf, lambda p: tk.Text(p, height=7, wrap="none"))
         fr.pack(fill="x")
-        ttk.Label(rf, text="Values (* = current, double-click to stage)").pack(anchor="w")
+        ttk.Label(rf, text=self.tr("Values (* = current, double-click to stage)")).pack(anchor="w")
         fr, self.tv = scrolled(rf, lambda p: ttk.Treeview(p, columns=("hex", "label"), show="headings", height=9,
                                                           selectmode="browse"))
-        self.tv.heading("hex", text="hex")
-        self.tv.heading("label", text="label")
+        self.tv.heading("hex", text=self.tr("hex"))
+        self.tv.heading("label", text=self.tr("label"))
         self.tv.column("hex", width=200, minwidth=60, stretch=False)
         self.tv.column("label", width=420, minwidth=60, stretch=False)
         fr.pack(fill="x")
         self.tv.bind("<Double-1>", lambda _e: self.stage_selected_value())
-        ttk.Button(rf, text="Stage selected value", command=self.stage_selected_value).pack(anchor="w", pady=(3, 0))
-        cf = ttk.LabelFrame(rf, text="Custom value (hex, e.g. 01000B5A... or 01, 00, 0B, 5A, ...)", padding=4)
+        ttk.Button(rf, text=self.tr("Stage selected value"), command=self.stage_selected_value).pack(anchor="w", pady=(3, 0))
+        cf = ttk.LabelFrame(rf, text=self.tr("Custom value (hex, e.g. 01000B5A... or 01, 00, 0B, 5A, ...)"), padding=4)
         cf.pack(fill="x", pady=(6, 0))
         self.custom = tk.StringVar()
         ce = ttk.Entry(cf, textvariable=self.custom)
@@ -154,31 +157,31 @@ class App(tk.Tk):
         crow = ttk.Frame(cf)
         crow.pack(fill="x", pady=(3, 0))
         self.allow_custom = tk.BooleanVar()
-        ttk.Checkbutton(crow, text="allow values outside the CAFD's list", variable=self.allow_custom).pack(side="left")
-        ttk.Button(crow, text="Stage custom", command=self.stage_custom).pack(side="right")
+        ttk.Checkbutton(crow, text=self.tr("allow values outside the CAFD's list"), variable=self.allow_custom).pack(side="left")
+        ttk.Button(crow, text=self.tr("Stage custom"), command=self.stage_custom).pack(side="right")
         # result of the last staging attempt (staged / refused / no change), always visible
         self.stage_msg = tk.StringVar()
         self.stage_lbl = ttk.Label(rf, textvariable=self.stage_msg, wraplength=560, justify="left")
         self.stage_lbl.pack(anchor="w", fill="x", pady=(4, 0))
 
-        ttk.Label(rf, text="Staged changes (for the loaded backup)").pack(anchor="w", pady=(8, 0))
+        ttk.Label(rf, text=self.tr("Staged changes (for the loaded backup)")).pack(anchor="w", pady=(8, 0))
         fr, self.ts = scrolled(rf, lambda p: ttk.Treeview(p, columns=("param", "old", "new"), show="headings",
                                                           height=8, selectmode="browse"))
         for c, w in (("param", 260), ("old", 170), ("new", 170)):
-            self.ts.heading(c, text=c)
+            self.ts.heading(c, text=self.tr(c))
             self.ts.column(c, width=w, minwidth=60, stretch=False)
         fr.pack(fill="x")
         row2 = ttk.Frame(rf)
         row2.pack(fill="x", pady=3)
-        ttk.Button(row2, text="Remove", command=self.unstage_selected).pack(side="left")
-        ttk.Button(row2, text="Clear all", command=self.clear_staged).pack(side="left", padx=3)
-        ttk.Label(rf, text="Note (saved in the .txt log next to the new backup)").pack(anchor="w", pady=(6, 0))
+        ttk.Button(row2, text=self.tr("Remove"), command=self.unstage_selected).pack(side="left")
+        ttk.Button(row2, text=self.tr("Clear all"), command=self.clear_staged).pack(side="left", padx=3)
+        ttk.Label(rf, text=self.tr("Note (saved in the .txt log next to the new backup)")).pack(anchor="w", pady=(6, 0))
         self.note = tk.StringVar()
         ttk.Entry(rf, textvariable=self.note).pack(fill="x")
-        ttk.Button(rf, text="Write new backup", command=self.write_backup).pack(fill="x", pady=6)
+        ttk.Button(rf, text=self.tr("Write new backup"), command=self.write_backup).pack(fill="x", pady=6)
         ttk.Label(rf, foreground="#a33", wraplength=560, justify="left",
-                  text="New backups keep the source backup's signature block. Restore one low-risk change "
-                       "first (see docs/BC_EDITOR.md). Originals are never modified.").pack(anchor="w")
+                  text=self.tr("New backups keep the source backup's signature block. Restore one low-risk change "
+                       "first (see docs/BC_EDITOR.md). Originals are never modified.")).pack(anchor="w")
         pan.add(rf, weight=2)
         self.pan = pan
         self.after(150, self._place_sashes)
@@ -210,12 +213,12 @@ class App(tk.Tk):
             iid = self.tb.insert("", "end", values=(src, bt.diag_txt(c), bt.ecu_name(self.con, c),
                                                      f"{c.cafd}_{c.ver}", c.when()))
             self.cods[iid] = c.path
-        self.status.set(f"{len(items)} backups")
+        self.status.set(self.tr(f"{len(items)} backups"))
 
     def prepare(self):
         """Decrypt the CAFD versions your backups need and (re)build the editor's definitions in the background:
         seconds, and only when something changed."""
-        self.status.set("Preparing definitions for your backups ...")
+        self.status.set(self.tr("Preparing definitions for your backups ..."))
         self.set_busy(True)
         q = queue.Queue()        # Tk isn't thread-safe: the worker only talks to the window through this queue
 
@@ -237,7 +240,7 @@ class App(tk.Tk):
                 self.set_busy(False)
                 self.refresh_backups()
                 if not ok:
-                    messagebox.showerror("Definitions", txt, parent=self)
+                    messagebox.showerror(self.tr("Definitions"), txt, parent=self)
                 return
         threading.Thread(target=work, daemon=True).start()
         poll()
@@ -267,20 +270,20 @@ class App(tk.Tk):
         path = self.cods[sel[0]]
         if self.cod and path == self.cod.path:
             return
-        if self.staged and not messagebox.askyesno("Discard staged changes?",
-                                                   f"{len(self.staged)} staged change(s) belong to the loaded backup. Discard them?",
+        if self.staged and not messagebox.askyesno(self.tr("Discard staged changes?"),
+                                                   self.tr(f"{len(self.staged)} staged change(s) belong to the loaded backup. Discard them?"),
                                                    parent=self):
             return
         self.load(path)
 
     def load(self, path):
         if not self.con:
-            messagebox.showerror("Definitions", "The definitions for your backups aren't ready yet.", parent=self)
+            messagebox.showerror(self.tr("Definitions"), self.tr("The definitions for your backups aren't ready yet."), parent=self)
             return
         self.cod = bt.open_backup(path)
         ok, txt, fs = run_captured(bt.functions, self.con, self.cod)
         if not ok:
-            messagebox.showerror("Not in definition DB", txt, parent=self)
+            messagebox.showerror(self.tr("Not in definition DB"), txt, parent=self)
             self.cod, self.funcs = None, []
             return
         self.funcs = fs
@@ -292,8 +295,8 @@ class App(tk.Tk):
         self.grp.set("(all)")
         self.fill_params()
         self.fill_staged()
-        self.status.set(f"{bt.ecu_name(self.con, self.cod)} CAFD_{self.cod.cafd}_{self.cod.ver}  {self.cod.when()}  "
-                        f"{os.path.basename(path)}  ({len(fs)} parameters)")
+        self.status.set(self.tr(f"{bt.ecu_name(self.con, self.cod)} CAFD_{self.cod.cafd}_{self.cod.ver}  {self.cod.when()}  "
+                        f"{os.path.basename(path)}  ({len(fs)} parameters)"))
 
     # ---------------------------------------------------------------- parameters
     def fill_params(self):
@@ -349,7 +352,7 @@ class App(tk.Tk):
     # ---------------------------------------------------------------- staging
     def refuse(self, title, text):
         self.say(f"Not staged: {text}", "error")
-        messagebox.showerror(title, text, parent=self)
+        messagebox.showerror(self.tr(title), text, parent=self)
 
     def _stage(self, f, hx):
         if f["dg_class"] == "SYSTEM":
@@ -435,20 +438,20 @@ class App(tk.Tk):
     # ---------------------------------------------------------------- actions
     def write_backup(self):
         if not self.cod or not self.staged:
-            messagebox.showinfo("Nothing to write", "Load a backup and stage at least one change.", parent=self)
+            messagebox.showinfo(self.tr("Nothing to write"), self.tr("Load a backup and stage at least one change."), parent=self)
             return
         lines = "\n".join(f"{next(x for x in self.funcs if x['pk'] == pk)['name']}: "
                           f"{short_hex(self.cur.get(pk) or '?', 48)} -> {short_hex(hx, 48)}"
                           for pk, hx in self.staged.items())
-        if not messagebox.askyesno("Write new backup?",
-                                   f"Source: {os.path.basename(self.cod.path)}\n\n{lines}\n\n"
-                                   "A NEW backup is written to out\\ (the source is not changed). Continue?",
+        if not messagebox.askyesno(self.tr("Write new backup?"),
+                                   self.tr(f"Source: {os.path.basename(self.cod.path)}\n\n{lines}\n\n"
+                                   "A NEW backup is written to out\\ (the source is not changed). Continue?"),
                                    parent=self):
             return
         changes = [(next(x for x in self.funcs if x["pk"] == pk), hx) for pk, hx in self.staged.items()]
         ok, txt, out = run_captured(bt.write_new, self.con, self.cod, changes, self.note.get())
         if not ok:
-            messagebox.showerror("Write failed", txt, parent=self)
+            messagebox.showerror(self.tr("Write failed"), txt, parent=self)
             return
         self.staged.clear()
         self.refresh_backups()
@@ -457,12 +460,12 @@ class App(tk.Tk):
                 self.tb.selection_set(iid)
                 self.tb.see(iid)
                 self.load(out)
-        messagebox.showinfo("New backup written", txt, parent=self)
+        messagebox.showinfo(self.tr("New backup written"), txt, parent=self)
 
     def diff_selected(self):
         sel = self.tb.selection()
         if len(sel) != 2:
-            messagebox.showinfo("Diff", "Ctrl-click exactly two backups (same ECU / CAFD version).", parent=self)
+            messagebox.showinfo(self.tr("Diff"), self.tr("Ctrl-click exactly two backups (same ECU / CAFD version)."), parent=self)
             return
         a = type("A", (), {"a": self.cods[sel[0]], "b": self.cods[sel[1]]})()
         ok, txt, _ = run_captured(bt.cmd_diff, a)
@@ -470,11 +473,11 @@ class App(tk.Tk):
 
     def check_originals(self):
         ok, txt, _ = run_captured(bt.cmd_check, None)
-        messagebox.showinfo("Check originals", txt, parent=self)
+        messagebox.showinfo(self.tr("Check originals"), txt, parent=self)
 
     def show_text(self, title, txt):
         w = tk.Toplevel(self)
-        w.title(title)
+        w.title(self.tr(title))
         fr, t = scrolled(w, lambda p: tk.Text(p, wrap="none", width=140, height=30))
         t.insert("end", txt)
         fr.pack(fill="both", expand=True)
