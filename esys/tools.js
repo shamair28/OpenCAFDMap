@@ -17,6 +17,8 @@
   var Awt = java.awt;
   var BAR_NAME = "OpenLauncher";
   var log = api.log;
+  var chinese = String(System.getProperty("ocm.ui")) === "zh-CN";
+  function tr(english, translated) { return chinese ? translated : english; }
 
   var DEF_DIR = api.defDir;
   var CAF_DIR = System.getProperty("ocm.cafdir") ? String(System.getProperty("ocm.cafdir")) : null;
@@ -257,7 +259,7 @@
 
     // --- top: file pickers + buttons (E-Sys Plus style)
     var top = new Sw.JPanel(new Awt.GridBagLayout());
-    top.setBorder(Sw.BorderFactory.createTitledBorder("Compare Net Coding Data (Open CAFD Map)"));
+    top.setBorder(Sw.BorderFactory.createTitledBorder(tr("Compare Net Coding Data (Open CAFD Map)", "比较净编码数据（Open CAFD Map）")));
     var f1 = new Sw.JTextField(), f2 = new Sw.JTextField();
     var GBC = Awt.GridBagConstraints;
     function gbc(x, y, wx, fill) {
@@ -276,15 +278,15 @@
     b1.setToolTipText("Pick NCD 1"); b2.setToolTipText("Pick NCD 2");
     b1.addActionListener(function () { chooser(f1); });
     b2.addActionListener(function () { chooser(f2); });
-    var bCompare = new Sw.JButton("Compare"), bClear = new Sw.JButton("Clear"), bSave = new Sw.JButton("Save diff");
-    var onlyDiff = new Sw.JCheckBox("Differences only", true);
+    var bCompare = new Sw.JButton(tr("Compare", "比较")), bClear = new Sw.JButton(tr("Clear", "清空")), bSave = new Sw.JButton(tr("Save diff", "保存差异"));
+    var onlyDiff = new Sw.JCheckBox(tr("Differences only", "仅显示差异"), true);
     bSave.setEnabled(false);
-    top.add(new Sw.JLabel("NCD File 1:"), gbc(0, 0, 0));
+    top.add(new Sw.JLabel(tr("NCD File 1:", "NCD 文件 1：")), gbc(0, 0, 0));
     top.add(f1, gbc(1, 0, 1, GBC.HORIZONTAL));
     top.add(b1, gbc(2, 0, 0));
     top.add(bCompare, gbc(3, 0, 0, GBC.HORIZONTAL));
     top.add(onlyDiff, gbc(4, 0, 0));
-    top.add(new Sw.JLabel("NCD File 2:"), gbc(0, 1, 0));
+    top.add(new Sw.JLabel(tr("NCD File 2:", "NCD 文件 2：")), gbc(0, 1, 0));
     top.add(f2, gbc(1, 1, 1, GBC.HORIZONTAL));
     top.add(b2, gbc(2, 1, 0));
     top.add(bClear, gbc(3, 1, 0, GBC.HORIZONTAL));
@@ -476,7 +478,7 @@
   try {
     var CONTRIB = System.getProperty("ocm.contrib") ? String(System.getProperty("ocm.contrib")) : null;
     cheat = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "cheatsheet.js").getPath())({
-      log: log, cls: cls, field: field, esysFrame: esysFrame, selectOurBar: selectOurBar,
+      tr: tr, log: log, cls: cls, field: field, esysFrame: esysFrame, selectOurBar: selectOurBar,
       contribDir: CONTRIB,   // every FDL cheat sheet under definitions\ (community-cheatsheets and contributed ones)
       localDir: System.getProperty("ocm.cheatdir") ? String(System.getProperty("ocm.cheatdir")) : null,
       applyEnabled: TESTED || TRY,
@@ -493,7 +495,7 @@
     var dataDir = api.tools ? new File(new File(api.tools).getParentFile(), "data") : null;
     if (dataDir && new File(dataDir, "fa").isDirectory()) {
       faHelper = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "fahelper.js").getPath())({
-        log: log, cls: cls, dataDir: dataDir,
+        tr: tr, log: log, cls: cls, dataDir: dataDir,
         esysDataDir: System.getProperty("ocm.datadir") ? String(System.getProperty("ocm.datadir")) : null,
         // same soft gate as Cheat Sheet Apply: editing E-Sys's documents only on tested versions unless "Try anyway"
         applyEnabled: TESTED || TRY,
@@ -513,7 +515,7 @@
     var dtcData = api.tools ? new File(new File(api.tools).getParentFile(), "data") : null;
     if (dtcData && new File(dtcData, "dtc").isDirectory()) {
       dtc = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "dtc.js").getPath())({
-        log: log, cls: cls, dataDir: dtcData
+        tr: tr, log: log, cls: cls, dataDir: dtcData
       });
     } else {
       log("DTC not added: no data\\dtc\\ tables (Check for updates in OpenLauncher)");
@@ -615,21 +617,21 @@
     p.setBackground(bg);
     p.setOpaque(true);
     p.add(Sw.Box.createVerticalStrut(6));
-    p.add(toolButton("compare", "Compare NCD", compareIcon(32), "Compare two NCD files side by side (Open CAFD Map)",
+    p.add(toolButton("compare", tr("Compare NCD", "比较 NCD"), compareIcon(32), tr("Compare two NCD files side by side (Open CAFD Map)", "并排比较两个 NCD 文件（Open CAFD Map）"),
                      function () { openTool("compare", buildCompareView); }));
     if (cheat) {   // E-Sys's FDL Editor wrapped with the cheat sheet pane: marked while that view is shown
       p.add(Sw.Box.createVerticalStrut(10));
-      p.add(toolButton("cheat", "Cheat Sheet", sheetIcon(32), "FDL Editor with community cheat sheets, checked against the open CAFD",
+      p.add(toolButton("cheat", tr("Cheat Sheet", "速查表"), sheetIcon(32), tr("FDL Editor with community cheat sheets, checked against the open CAFD", "带社区速查表的 FDL 编辑器，并对照当前打开的 CAFD 检查"),
                        function () { try { cheat.open(); selectTool("cheat"); } catch (e) { log("Cheat Sheet failed: " + e); } }));
     }
     if (faHelper) {
       p.add(Sw.Box.createVerticalStrut(10));
-      p.add(toolButton("fahelper", "FA Helper", faIcon(32), "Vehicle order (FA / VO) editor: options checked against the type key, " +
-                       "conflicts and the CAFDs your psdzdata has", function () { openTool("fahelper", faHelper.build); }));
+      p.add(toolButton("fahelper", tr("FA Helper", "FA 助手"), faIcon(32), tr("Vehicle order (FA / VO) editor: options checked against the type key, " +
+                       "conflicts and the CAFDs your psdzdata has", "车辆订单（FA / VO）编辑器：检查型号配置、冲突和本地 CAFD"), function () { openTool("fahelper", faHelper.build); }));
     }
     if (dtc) {
       p.add(Sw.Box.createVerticalStrut(10));
-      p.add(toolButton("dtc", "DTC", dtcIcon(32), "Read and clear fault codes", function () { openTool("dtc", dtc.build); }));
+      p.add(toolButton("dtc", tr("DTC", "故障码"), dtcIcon(32), tr("Read and clear fault codes", "读取并清除故障码"), function () { openTool("dtc", dtc.build); }));
     }
     p.add(Sw.Box.createVerticalGlue());
     return p;
