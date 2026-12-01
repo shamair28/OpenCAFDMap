@@ -16,7 +16,7 @@ ESYS_SCRIPTS = os.path.join(ROOT, "esys")
 DEFAULTS = {
     "esys_dir": "",              # E-Sys install folder (contains E-Sys.bat, jre\, lib\)
     "psdzdata_dir": "",          # optional override; default = Path.PsdzHome from E-Sys's Esys.properties
-    "series": "G020",            # main series to build (G020 = G20/G21/G22/G23/G26/G28/G8x)
+    "series": "G020",            # main series to build, not the E-Sys connection target
     "workspace": "",             # where the DB, decrypted cache, definitions, logs go (default: <repo>\workspace)
     "context": "G20_LCI_US_330ixDrive_89FF.xml",  # data\contexts\ reference vehicle for shorter labels; "none"
     "try_untested_esys": False,    # True: Cheat Sheet Apply also on E-Sys versions OpenLauncher wasn't tested with
