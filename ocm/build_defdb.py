@@ -513,6 +513,7 @@ def relabel(con, crits, series, context=None, cache=None):
     apply_overrides(con)
     apply_untrimmed(con, UNTRIMMED_DIR)
     native_names(con, cache)
+    protect_system(con)
 
 
 PRIO = ("CASE o.source WHEN 'local' THEN 0 WHEN 'community' THEN 1 WHEN 'contributed' THEN 2 "
@@ -602,7 +603,9 @@ def load_all_names(a):
     return rows + load_user_names(a.cheat_names, "cheatsheet") + load_user_names(a.my_names, "local")
 
 
-NATIVE_DG = re.compile(r'<datagroup\b[^>]*?address="([0-9A-Fa-f]+)"[^>]*?name="([^"]*)"')
+NATIVE_DG = re.compile(r'<(?:\w+:)?datagroup\b[^>]*>')   # attribute order differs: decrypt.js vs the agent's saves
+DG_ATTR = lambda tag, a: (re.search(r'\s%s="([^"]*)"' % a, tag) or [None, None])[1]  # noqa: E731
+SYSTEM_NAMES = ("TL_ID", "CAF_ID", "SIGNATURE")   # PSdZ finds these by name: never a label (C326 / PSdZ 1935)
 
 
 def native_names(con, cache):
@@ -616,7 +619,10 @@ def native_names(con, cache):
             p = os.path.join(cache, src or "")
             if src and os.path.exists(p):
                 s = gzip.open(p, "rt", encoding="utf-8", errors="replace").read()
-                rows += [(cpk, a.upper(), n) for a, n in NATIVE_DG.findall(s) if n not in (".", "")]
+                for tag in NATIVE_DG.findall(s):
+                    a, n = DG_ATTR(tag, "address"), DG_ATTR(tag, "name")
+                    if a and n not in (None, ".", ""):
+                        rows.append((cpk, a.upper(), n))
         con.executemany("INSERT INTO native_name VALUES(?,?,?)", rows)
         print(f"  {len(rows)} native datagroup names read from the cache")
     con.execute("""UPDATE datagroup SET (name, name_source) = (SELECT n.name, 'native' FROM native_name n
@@ -625,6 +631,38 @@ def native_names(con, cache):
                      WHERE n.cafd_pk=datagroup.cafd_pk AND n.address=datagroup.address)""")
     con.execute("""UPDATE func SET (name, name_source) = (SELECT d.name, 'native' FROM datagroup d WHERE d.pk=func.dg_pk)
                    WHERE name_source='derived' AND dg_pk IN (SELECT pk FROM datagroup WHERE name_source='native')""")
+
+
+def protect_system(con):
+    r"""SYSTEM datagroups (TL_ID, CAF_ID, SIGNATURE) keep the names the CAF gives them, and so do their functions:
+    PSdZ checks them when E-Sys saves an FDL, and any other name fails with C326 / PSdZ 1935 "not a valid CAF".
+    Names keyed by address alone (names\*.tsv group rows, untrimmed '*' group fallbacks) come from versions where
+    another group sat at that address: 00007083 025_068_176 has TL_ID at 3453, which newer versions use for RSRS
+    (TL_ID moved to 3454). Likewise a SYSTEM name never labels a USER group."""
+    sysg = "(SELECT pk FROM datagroup WHERE upper(coalesce(dg_class, ''))='SYSTEM')"
+    known = "EXISTS (SELECT 1 FROM native_name n WHERE n.cafd_pk=datagroup.cafd_pk AND n.address=datagroup.address)"
+    n = con.execute(f"""SELECT count(*) FROM datagroup WHERE pk IN {sysg} AND {known} AND coalesce(name, '') !=
+                          (SELECT n.name FROM native_name n WHERE n.cafd_pk=datagroup.cafd_pk
+                           AND n.address=datagroup.address)""").fetchone()[0]
+    con.execute(f"""UPDATE datagroup SET (name, name_source) = (SELECT n.name, 'native' FROM native_name n
+                          WHERE n.cafd_pk=datagroup.cafd_pk AND n.address=datagroup.address)
+                        WHERE pk IN {sysg} AND {known} AND coalesce(name_source, '') != 'native'""")
+    n += con.execute(f"""UPDATE datagroup SET name=NULL, name_source=NULL
+                         WHERE pk IN {sysg} AND NOT {known} AND name IS NOT NULL""").rowcount
+    con.execute(f"""UPDATE func SET (name, name_source, comment) = (SELECT d.name, 'native', NULL FROM datagroup d
+                      WHERE d.pk=func.dg_pk)
+                    WHERE dg_pk IN {sysg} AND dg_pk IN (SELECT pk FROM datagroup WHERE name_source='native')
+                      AND coalesce(name_source, '') != 'native'""")
+    con.execute(f"""UPDATE func SET name = address || '_B' || start || CASE WHEN end != start THEN '-' || end ELSE ''
+                      END || '_' || mask_hex, name_source='derived', comment=NULL
+                    WHERE dg_pk IN {sysg} AND dg_pk NOT IN (SELECT pk FROM datagroup WHERE name_source='native')
+                      AND name_source != 'derived'""")
+    reserved = ",".join(f"'{x}'" for x in SYSTEM_NAMES)
+    n += con.execute(f"""UPDATE datagroup SET name=NULL, name_source=NULL
+                         WHERE pk NOT IN {sysg} AND upper(name) IN ({reserved})
+                           AND coalesce(name_source, '') != 'native'""").rowcount
+    if n:
+        print(f"  {n} SYSTEM / USER datagroup names put back to the CAF's own")
 
 
 UNTRIMMED_DIR = os.path.join(config.CONTRIB, "untrimmed")

@@ -540,3 +540,75 @@ class VersionedBmwNames(unittest.TestCase):
         shutil.copy(os.path.join(U.PACK_DIR, f"{CID}.tsv.gz"), other)
         C.check_untrimmed(os.path.join(other, f"{CID}.tsv.gz"), errors, [])
         self.assertTrue(errors)
+
+
+class SystemGroups(unittest.TestCase):
+    """SYSTEM datagroups keep the CAF's own names (PR #18: 00007083 025_068_176 has TL_ID at 3453, which newer
+    versions use for RSRS; renaming it makes FDL save fail with C326 / PSdZ 1935)."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ocm-system-")
+        self.con = sqlite3.connect(":memory:")
+        self.con.executescript(B.SCHEMA)
+
+    def tearDown(self):
+        self.con.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def cafd(self, src, tags):
+        """tags: raw <datagroup ...> start tags as the cached CAFD has them."""
+        with gzip.open(os.path.join(self.tmp, src), "wt", encoding="utf-8") as f:
+            f.write("<caf><data>" + "".join(t + "</datagroup>" for t in tags) + "</data></caf>")
+        return self.con.execute("INSERT INTO cafd(cafd_id, version, src) VALUES('00007083', ?, ?)",
+                                (src[14:25], src)).lastrowid
+
+    def group(self, cpk, addr, cls, name, src):
+        dpk = self.con.execute("INSERT INTO datagroup(cafd_pk, address, dg_class, name, name_source) "
+                               "VALUES(?,?,?,?,?)", (cpk, addr, cls, name, src)).lastrowid
+        self.con.execute("INSERT INTO func(cafd_pk, dg_pk, address, idx, start, end, mask, mask_hex, name, "
+                         "name_source) VALUES(?,?,?,0,0,0,'11111111b','FF',?,?)",
+                         (cpk, dpk, addr, name or f"{addr}_B0_FF", src or "derived"))
+        return dpk
+
+    def names(self, cpk):
+        return {a: (n, s, f) for a, n, s, f in self.con.execute(
+            "SELECT d.address, d.name, d.name_source, f.name FROM datagroup d JOIN func f ON f.dg_pk=d.pk "
+            "WHERE d.cafd_pk=?", (cpk,))}
+
+    def test_system_groups_keep_their_own_names(self):
+        # as the agent saves a CAFD for an on-demand build (name before address) and as decrypt.js does
+        old = self.cafd("cafd_00007083_025_068_176.xml.gz", [
+            '<datagroup name="." address="3451" datagroupClass="USER">',
+            '<datagroup name="TL_ID" address="3453" units="05" datagroupClass="SYSTEM">',
+            '<datagroup name="CAF_ID" address="3454" units="08" datagroupClass="SYSTEM">'])
+        new = self.cafd("cafd_00007083_034_085_008.xml.gz", [
+            '<datagroup address="3453" datagroupClass="USER" name=".">',
+            '<datagroup address="3454" datagroupClass="SYSTEM" name="TL_ID" units="05">'])
+        # names keyed by address alone, from newer versions: community 3453 RSRS, untrimmed fallback 3454 TL_ID
+        self.group(old, "3451", "USER", "Others_2", "community")
+        self.group(old, "3453", "SYSTEM", "RSRS", "community")
+        self.group(old, "3454", "SYSTEM", "TL_ID", "untrimmed")
+        self.group(new, "3453", "USER", "RSRS", "community")
+        self.group(new, "3454", "SYSTEM", None, None)
+        quiet(B.native_names, self.con, self.tmp)
+        quiet(B.protect_system, self.con)
+        n = self.names(old)
+        self.assertEqual(n["3453"], ("TL_ID", "native", "TL_ID"))
+        self.assertEqual(n["3454"], ("CAF_ID", "native", "CAF_ID"))
+        self.assertEqual(n["3451"][:2], ("Others_2", "community"))      # USER groups keep their names
+        n = self.names(new)
+        self.assertEqual(n["3453"][:2], ("RSRS", "community"))
+        self.assertEqual(n["3454"], ("TL_ID", "native", "TL_ID"))
+
+    def test_a_system_name_never_labels_a_user_group(self):
+        cpk = self.cafd("cafd_00007083_034_085_008.xml.gz", ['<datagroup address="3453" name="." datagroupClass="USER">'])
+        self.group(cpk, "3453", "USER", "TL_ID", "untrimmed")
+        quiet(B.native_names, self.con, self.tmp)
+        quiet(B.protect_system, self.con)
+        self.assertEqual(self.names(cpk)["3453"][:2], (None, None))
+
+    def test_system_group_without_a_known_name_stays_unnamed(self):
+        cpk = self.cafd("cafd_00007083_025_068_176.xml.gz", ['<datagroup address="3455" datagroupClass="SYSTEM">'])
+        self.group(cpk, "3455", "SYSTEM", "CAF_ID", "untrimmed")
+        quiet(B.native_names, self.con, self.tmp)
+        quiet(B.protect_system, self.con)
+        self.assertEqual(self.names(cpk)["3455"], (None, None, "3455_B0_FF"))

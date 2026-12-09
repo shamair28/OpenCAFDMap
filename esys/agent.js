@@ -532,6 +532,7 @@
         }
         if (isPlaceholder(dg.getName())) {
           var uGName = (uG && uG.G) || (tG && tG.G) || uPack.fallback[addr];
+          if (uGName && reservedGroupName.test(uGName)) uGName = null;   // a SYSTEM name from another version
           if (uGName) { dg.setName(uGName); untrimmedHits++; }
         }
       }
