@@ -31,9 +31,17 @@ in esys\agent.js at runtime). The folders, never mixed:
 
 Groups whose layout isn't packaged fall back to exact field matches of BMW's own names, also marked (field_match).
 
-Package rows (tab separated):   kind  address  layout_hash  start  end  mask  value_hex  name  [reason]
+Package rows (tab separated):   kind  address  layout_hash  start  end  mask  value_hex  name  [reason|versions]
     G = group name (layout_hash "*" = fallback for any layout), F = function name, V = value name,
     R = rule print of a function (in name), S = E-Sys Plus reference of a raw layout (in name)
+  bmw\ only, with the CAFD versions in the 9th column (main_sub_patch, comma separated):
+    D = the versions pack-caf read this layout from (no name),
+    W = a function name for exactly these versions, X = a value name for exactly these versions.
+  Versions that share a layout normally share its names, so F / V rows hold them for every version with that
+  layout. Where BMW named one field differently in two versions of the same layout, every name gets a W (X) row
+  with its versions: a version listed there gets its own name; any other version with that layout gets the name of
+  the nearest listed version, marked UNVERIFIED (pick()). The F (V) row keeps one name for launchers that don't
+  read W / X rows.
 
     python ocm\untrimmed.py pack-caf <folder>       decrypted psdzdata CAFDs (<caf> XML) that still carry their names
     python ocm\untrimmed.py pack-dumps <folder>     E-Sys 3.35.3 dumps (CafdDefinition XML, e.g. Agent3353) -> raw\
@@ -134,6 +142,8 @@ def field_index(groups):
             vals[(st, en, mk)][vh.upper()] = vn
         for k, n in g["F"].items():
             idx[(a,) + k].append((n, vals.get(k, {})))
+            for other in set(g.get("W", {}).get(k, ())) - {n}:   # named differently by version: no agreement
+                idx[(a,) + k].append((other, vals.get(k, {})))
     return idx
 
 
@@ -162,8 +172,47 @@ def value_name(label):
 
 # ------------------------------------------------------------------ package files
 def entry():
-    """One packaged layout: group name, function / value names, rule prints {(st, en, mask): {print}}, reference."""
-    return {"G": None, "F": {}, "V": {}, "R": {}, "S": None}
+    """One packaged layout: group name, function / value names, rule prints {(st, en, mask): {print}}, reference,
+    and (bmw/ only) the versions it was read from (D) and names that differ between those versions:
+    W {(st, en, mask): {name: {version}}}, X {(st, en, mask, value hex): {name: {version}}}."""
+    return {"G": None, "F": {}, "V": {}, "R": {}, "S": None, "D": set(), "W": {}, "X": {}}
+
+
+VERSION = re.compile(r"^\d{3}_\d{3}_\d{3}$")
+VERSIONS_NOTE = ("BMW names this field differently in other versions with the same layout; this name is from {}: "
+                 "unverified")
+
+
+def versions_note(near):
+    return VERSIONS_NOTE.format(f"{near}, the nearest packaged version" if near else "another version")
+
+
+def vkey(ver):
+    """'008_010_220' -> 8010220"""
+    a, b, c = (int(x) for x in ver.split("_"))
+    return a * 1_000_000 + b * 1_000 + c
+
+
+def parse_versions(text):
+    return {v for v in (x.strip() for x in (text or "").split(",")) if VERSION.match(v)}
+
+
+def pick(choices, default, ver):
+    """Name for CAFD version `ver` (main_sub_patch) of a field. choices: W / X entry {name: {version}} (may be
+    empty), default: the F / V name. -> (name, version it is proven for or None, nearest version used or None).
+    No choices: the default, proven. A listed version: its own name. Any other version: the default when the
+    package has no versions for it (packed before versions were kept), else the nearest listed version's name
+    (the older one on a tie)."""
+    if not choices:
+        return default, ver, None
+    for n in sorted(choices):
+        if ver in choices[n]:
+            return n, ver, None
+    if (default is not None and default not in choices) or not any(choices.values()):
+        return default, None, None
+    k = vkey(ver)
+    _d, _newer, near, n = min((abs(vkey(v) - k), vkey(v) > k, v, n) for n, vs in choices.items() for v in vs)
+    return n, None, near
 
 
 def load(cid, folder=None):
@@ -176,7 +225,7 @@ def load(cid, folder=None):
     for line in gzip.open(p, "rt", encoding="utf-8"):
         if line.startswith("#") or not line.strip():
             continue
-        kind, addr, h, st, en, mk, vh, name = (line.rstrip("\r\n").split("\t") + [""] * 8)[:8]
+        kind, addr, h, st, en, mk, vh, name, vers = (line.rstrip("\r\n").split("\t") + [""] * 9)[:9]
         if kind == "G":
             if h == "*":
                 fallback[addr] = name
@@ -190,7 +239,19 @@ def load(cid, folder=None):
             groups[(addr, h)]["R"].setdefault((int(st), int(en), mk), set()).add(name)
         elif kind == "S":
             groups[(addr, h)]["S"] = name
+        elif kind == "D":
+            groups[(addr, h)]["D"] |= parse_versions(vers)
+        elif kind == "W":
+            groups[(addr, h)]["W"].setdefault((int(st), int(en), mk), {}).setdefault(name, set()).update(
+                parse_versions(vers))
+        elif kind == "X":
+            groups[(addr, h)]["X"].setdefault((int(st), int(en), mk, vh), {}).setdefault(name, set()).update(
+                parse_versions(vers))
     return groups, fallback
+
+
+def vtext(vers):
+    return ",".join(sorted(vers, key=vkey))
 
 
 def save(cid, groups, fallback, folder=None):
@@ -202,10 +263,16 @@ def save(cid, groups, fallback, folder=None):
             rows.append(f"S\t{a}\t{h}\t\t\t\t\t{g['S']}")
         if g["G"]:
             rows.append(f"G\t{a}\t{h}\t\t\t\t\t{g['G']}")
+        if g.get("D"):
+            rows.append(f"D\t{a}\t{h}\t\t\t\t\t\t{vtext(g['D'])}")
         for (st, en, mk), n in sorted(g["F"].items()):
             rows.append(f"F\t{a}\t{h}\t{st}\t{en}\t{mk}\t\t{n}")
+        for (st, en, mk), ch in sorted(g.get("W", {}).items()):
+            rows += [f"W\t{a}\t{h}\t{st}\t{en}\t{mk}\t\t{n}\t{vtext(vs)}" for n, vs in sorted(ch.items()) if vs]
         for (st, en, mk, vh), n in sorted(g["V"].items()):
             rows.append(f"V\t{a}\t{h}\t{st}\t{en}\t{mk}\t{vh}\t{n}")
+        for (st, en, mk, vh), ch in sorted(g.get("X", {}).items()):
+            rows += [f"X\t{a}\t{h}\t{st}\t{en}\t{mk}\t{vh}\t{n}\t{vtext(vs)}" for n, vs in sorted(ch.items()) if vs]
         for (st, en, mk), ps in sorted(g.get("R", {}).items()):
             rows += [f"R\t{a}\t{h}\t{st}\t{en}\t{mk}\t\t{x}" for x in sorted(ps)]
     with gzip.GzipFile(os.path.join(folder, f"{cid.upper()}.tsv.gz"), "wb", compresslevel=9, mtime=0) as f:
@@ -523,21 +590,25 @@ def shape(st, en, mask):
 def vet_rows(bmw, transferred):
     """bmw / transferred: load() groups. -> {(addr, hash, (st, en, mask)): reason} for transferred function rows
     that must not be used, and the set of rows that BMW's own package already names identically (redundant)."""
+    def own_names(g, k):                           # BMW's own names for a field: one, or one per version
+        return {x.upper(): x for x in ([g["F"][k]] if k in g["F"] else []) + sorted(g.get("W", {}).get(k, ()))}
     anchor = defaultdict(set)                       # (addr, name) -> shapes in BMW's own names
     for (a, _h), g in bmw.items():
-        for k, n in g["F"].items():
-            anchor[(a, n.upper())].add(shape(*k))
+        for k in g["F"]:
+            for nu in own_names(g, k):
+                anchor[(a, nu)].add(shape(*k))
     bad, same = {}, set()
     for (a, h), g in transferred.items():
-        own = bmw.get((a, h), {}).get("F", {})
+        bg = bmw.get((a, h))
         dup = Counter(n.upper() for n in g["F"].values())
         for k, n in g["F"].items():
             key, nu = (a, h, k), n.upper()
-            if k in own:
-                if own[k].upper() == nu:
+            own = own_names(bg, k) if bg and k in bg["F"] else {}
+            if own:
+                if nu in own:
                     same.add(key)
                 else:
-                    bad[key] = f"BMW's own name for this field in this layout is {own[k]}"
+                    bad[key] = "BMW's own name for this field in this layout is " + " / ".join(sorted(own.values()))
             elif NOT_A_NAME.match(n):
                 continue                            # reserved bits come in every size
             elif anchor.get((a, nu)) and shape(*k) not in anchor[(a, nu)]:
@@ -608,7 +679,7 @@ def compat(cid):
                 o["V"].setdefault(k, n)
     fallback = dict(tfb)
     fallback.update(bfb)
-    out = {k: dict(e, R={}, S=None) for k, e in out.items() if e["G"] or e["F"] or e["V"]}
+    out = {k: dict(e, R={}, S=None, D=set(), W={}, X={}) for k, e in out.items() if e["G"] or e["F"] or e["V"]}
     p = os.path.join(COMPAT_DIR, f"{cid.upper()}.tsv.gz")
     if out or fallback:
         return save(cid, out, fallback, COMPAT_DIR)
@@ -635,8 +706,17 @@ def vet_all(ids=None):
           f"{rejected} rejected")
 
 
+def by_version(g, one, many, k):
+    """{name: {version}} for field (value) k of a packaged layout: its W (X) rows, else its F (V) name with the
+    layout's versions (none for layouts packed before versions were kept)."""
+    if g.get(many, {}).get(k):
+        return {n: set(vs) for n, vs in g[many][k].items()}
+    return {g[one][k]: set(g.get("D", ()))} if k in g[one] else {}
+
+
 def merge(cid, found, folder=None):
-    """found: {(addr, hash): entry()} + group-name votes -> merged into the package (existing names win)."""
+    """found: {(addr, hash): entry()} + group-name votes -> merged into the package. The name already packaged stays
+    the F (V) row; a field the versions name differently also gets W (X) rows with every name's versions."""
     folder = folder or PACK_DIR
     groups, fallback = load(cid, folder)
     votes = defaultdict(Counter)
@@ -647,10 +727,18 @@ def merge(cid, found, folder=None):
         if g["G"]:
             votes[a][g["G"]] += 1
         tgt["S"] = tgt["S"] or g.get("S")
-        for k, n in g["F"].items():
-            tgt["F"].setdefault(k, n)
-        for k, n in g["V"].items():
-            tgt["V"].setdefault(k, n)
+        for one, many in (("F", "W"), ("V", "X")):
+            for k in set(g[one]) | set(g.get(many, {})):
+                both = by_version(tgt, one, many, k)
+                for n, vs in by_version(g, one, many, k).items():
+                    both.setdefault(n, set()).update(vs)
+                if len(both) > 1:                       # named differently: keep every name with its versions
+                    tgt[many][k] = {n: vs for n, vs in both.items() if vs}
+                elif k in tgt[many]:
+                    tgt[many][k] = both
+                if k in g[one]:
+                    tgt[one].setdefault(k, g[one][k])
+        tgt["D"] |= g.get("D", set())
         for k, ps in g.get("R", {}).items():
             tgt["R"].setdefault(k, set()).update(ps)
     for a, c in votes.items():
@@ -754,12 +842,36 @@ def pack_esysplus(folder):
 
 CAF_NS = {"c": "http://bmw.com/2005/psdz.data.caf"}
 CAF_FILE = re.compile(r"(?:cafd_)?([0-9A-Fa-f]{8})[._]")
+CAF_VERSION = re.compile(r"[._](\d{1,3})[._](\d{1,3})[._](\d{1,3})\.xml$", re.I)
+
+
+def caf_version(path):
+    """'cafd_00003e52.caf.008_010_220.xml' / '00003E52_008_010_220.xml' -> '008_010_220' (None if not in the name)"""
+    m = CAF_VERSION.search(os.path.basename(path))
+    return "_".join(f"{int(x):03d}" for x in m.groups()) if m else None
+
+
+def caf_entry(e):
+    """pack_caf's names {key: {name: {version}}} -> entry(): one name per field (the newest version's), and every
+    name with its versions where the versions disagree."""
+    out = entry()
+    out["G"], out["D"] = e["G"], set(e["D"])
+    newest = lambda vs: max((vkey(v) for v in vs), default=-1)  # noqa: E731
+    for one, many in (("F", "W"), ("V", "X")):
+        for k, names in e[one].items():
+            out[one][k] = max(sorted(names), key=lambda x: newest(names[x]))
+            if len(names) > 1:
+                out[many][k] = {x: set(vs) for x, vs in names.items()}
+    return out
 
 
 def pack_caf(folder):
     """Decrypted psdzdata CAFDs (<caf> XML: cafd_<id>.caf.<ver>.xml or <id>_<ver>.xml) from a psdzdata old enough to
-    still carry its names. Only the names are read; the files themselves must never be committed."""
-    per = defaultdict(lambda: defaultdict(entry))
+    still carry its names. Only the names are read; the files themselves must never be committed.
+    The CAFD version comes from the file name: each layout keeps the versions it was read from (D rows), and a
+    field two versions name differently keeps every name with its versions (W / X rows, see pick())."""
+    seen_names = defaultdict(lambda: defaultdict(lambda: {"G": None, "D": set(), "F": defaultdict(dict),
+                                                          "V": defaultdict(dict)}))
     clean = lambda n: re.sub(r"\s+", " ", n or "").strip()
     n = 0
     for p in sorted(glob.glob(os.path.join(folder, "*.xml"))):
@@ -772,6 +884,7 @@ def pack_caf(folder):
             print(f"  skipped {os.path.basename(p)}: {e}", file=sys.stderr)
             continue
         n += 1
+        ver = caf_version(p)
         for dg in data.findall("c:datagroup", CAF_NS) if data is not None else ():
             fns = []
             for fn in dg.findall("c:function", CAF_NS):
@@ -779,13 +892,16 @@ def pack_caf(folder):
                 st = int(si.findtext("c:start", "0", CAF_NS))
                 fns.append((st, int(si.findtext("c:end", str(st), CAF_NS)),
                             (si.findtext("c:mask", "", CAF_NS) or "").strip(), fn))
-            e = per[m.group(1).upper()][((dg.get("address") or "").upper(), layout_hash([f[:3] for f in fns]))]
+            e = seen_names[m.group(1).upper()][((dg.get("address") or "").upper(),
+                                                layout_hash([f[:3] for f in fns]))]
+            if ver:
+                e["D"].add(ver)
             if not placeholder(clean(dg.get("name"))):
                 e["G"] = clean(dg.get("name"))
             for st, en, mk, fn in fns:
                 k = (st, en, norm_mask(mk))
                 if not placeholder(clean(fn.get("name"))):
-                    e["F"][k] = clean(fn.get("name"))
+                    e["F"][k].setdefault(clean(fn.get("name")), set()).update([ver] if ver else [])
                 seen = set()
                 for cp in fn.findall("c:condParam", CAF_NS):
                     uvs = cp.find("c:values", CAF_NS)
@@ -795,7 +911,8 @@ def pack_caf(folder):
                     name = clean(cp.findtext("c:paramName", "", CAF_NS))
                     if hx and hx not in seen and not placeholder(name):   # first name wins when values share a code
                         seen.add(hx)
-                        e["V"][k + (hx,)] = name
+                        e["V"][k + (hx,)].setdefault(name, set()).update([ver] if ver else [])
+    per = {cid: {key: caf_entry(e) for key, e in found.items()} for cid, found in seen_names.items()}
     total = sum(merge(cid, found) for cid, found in per.items())
     print(f"{n} CAFDs, {len(per)} CAFD ids from {folder} -> {PACK_DIR} ({total} rows)")
     # BMW's own names are the evidence transferred names are checked against: re-vet those ids
