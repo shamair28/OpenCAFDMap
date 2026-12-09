@@ -498,6 +498,22 @@
       var addr = String(dg.getAddress() || "").toUpperCase();
       var gDef = (def && def.groups[addr]) ? def.groups[addr] : null;
 
+      // PSdZ treats these names as structural metadata, not display labels.
+      // Preserve the entire system group, including its original function names.
+      var originalGroupName = String(dg.getName() || "");
+      var proposedGroupName = (gDef && gDef.name) ? String(gDef.name) : "";
+      var reservedGroupName = /^(TL_ID|CAF_ID|SIGNATURE)$/i;
+      var systemGroup = false;
+      try {
+        systemGroup = String(dg.getDatagroupClass()).toUpperCase() === "SYSTEM";
+      } catch (eGroupClass) {
+        // Older JAXB models may expose the class differently; names are a fallback.
+      }
+      if (systemGroup || reservedGroupName.test(originalGroupName) ||
+          reservedGroupName.test(proposedGroupName)) {
+        continue;
+      }
+
       if (gDef && gDef.name) {
         dg.setName(gDef.name);
         grpRenamed++;
