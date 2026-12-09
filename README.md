@@ -30,16 +30,18 @@ Everything above ships with the repo, so a fresh install sees every shared name.
 Use the target table or the chassis lookup in OpenLauncher Settings to find your **E-Sys connection target**.
 For example, **F80, F82, F83 and F87 use F020** (also written `F20`).
 
-The separate coverage bars count CAFD IDs with verified BMW names by **main series**, not by E-Sys
-connection target. They do not guarantee coverage of every ECU or function. For F82 GHAS, check the car's
-CAFD ID and version.
+The coverage bars below count CAFD ids by **main series**, not by E-Sys connection target: those with BMW's
+own names, those with only E-Sys Plus's names (shown with ` (?)`, check before coding), and the rest, which
+OpenLauncher names itself. A CAFD id counts when some of its functions are named, so this isn't the coverage of
+every ECU or function on your car. For an F82's GHAS (`000007C3`), version 019.000.000 has names of its own
+(`names\versioned\GHAS.tsv`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.svg">
-  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis, including F82 under F020, followed by separate CAFD name coverage counts by main series: G-chassis 84%, F-chassis 94%." width="760">
+  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis, including F82 under F020, followed by CAFD name coverage by main series: G-chassis 36% of CAFD ids with BMW's own names plus 48% with E-Sys Plus names, F-chassis 68% plus 28%." width="760">
 </picture>
 
-Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 151 of 193 CAFD ids (78%) have verified BMW names.
+Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 109 of 195 CAFD ids (56%) have BMW's own names and 43 more (22%) E-Sys Plus names.
 
 OpenLauncher works with any CAFD/FP main series: set it under **Main series** in Settings. That's the main series in the CAFDs' vehicle profile (F030 for an F82), not the E-Sys connection target (F020 for an F82). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
 

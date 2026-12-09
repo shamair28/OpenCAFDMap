@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="1507" viewBox="0 0 760 1507" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">E-Sys connection targets and CAFD name coverage</title>
-<desc id="d">E-Sys connection targets by chassis: F001: F01, F02, F03, F04, F07, RR4, RR5, RR6; F010: F06, F10, F11, F12, F13, F18; F020: F20, F21, F22, F23, F30, F31, F32, F33, F34, F35, F36, F80, F82, F83, F87; F025: F15, F16, F25, F26, F85, F86; F056: F39, F45, F46, F48, F49, F52, F54, F55, F56, F57, F60; G045: G45, G48; G065: G65; G070: G50, G60, G61, G68, G70, G73, G90, G99; I001: I01, I12, I15; I020: I20; J001: J01, J05; K001: K18, K19, K21, K22, K23, K32, K33, K34, K35, K46, K47, K48, K49, K50, K51, K52, K53, K54, K61, K63, K66, K67, K69, K80, K81, K82, K83, K84, KM3, KM9; KE01: K07, K17; KS01: K02, K03, K08, K09, K60; NA00: NA0, ZA0; NA05: NA5, NA7; NA06: NA6, NA8; RR21: RR21, RR22, RR25; S15A: F90, F97, F98, G01, G02, G11, G12, G30, G31, G32, RR11, RR12, RR31; S15C: G08, G38; S18A: F40, F44, F91, F92, F93, F95, F96, G05, G06, G07, G09, G14, G15, G16, G18, G20, G21, G22, G23, G26, G28, G29, G42, G80, G81, G82, G83, G87; U006: F65, F66, F67, F70, F74, F78, U06, U10, U11, U12, U25; X001: KA1, KA2, KA3, KA4, KA5, KR1, KR2, KR3; XS01: K06, KD1, KD2, KD3. Separate CAFD ID counts by main series, not E-Sys target: G-chassis: 120 of 143 CAFD ids verified, the rest dynamically calculated (G029 57 of 58, G042 53 of 54, J029 50 of 51, G015 77 of 79, G020 89 of 93, G001 89 of 94, G011 102 of 108, G030 93 of 99, G038 78 of 84, G008 76 of 82, G005 88 of 98, G007 81 of 92, G060 4 of 7, G070 3 of 7, U006 3 of 8); F-chassis: 240 of 254 CAFD ids verified, the rest dynamically calculated (F001 130 of 130, F010 127 of 127, F025 87 of 87, F030 94 of 94, F015 86 of 87, F020 79 of 80, F045 52 of 56, F056 57 of 64, F040 48 of 54). Counts do not guarantee individual ECU coverage.</desc>
+<desc id="d">E-Sys connection targets by chassis: F001: F01, F02, F03, F04, F07, RR4, RR5, RR6; F010: F06, F10, F11, F12, F13, F18; F020: F20, F21, F22, F23, F30, F31, F32, F33, F34, F35, F36, F80, F82, F83, F87; F025: F15, F16, F25, F26, F85, F86; F056: F39, F45, F46, F48, F49, F52, F54, F55, F56, F57, F60; G045: G45, G48; G065: G65; G070: G50, G60, G61, G68, G70, G73, G90, G99; I001: I01, I12, I15; I020: I20; J001: J01, J05; K001: K18, K19, K21, K22, K23, K32, K33, K34, K35, K46, K47, K48, K49, K50, K51, K52, K53, K54, K61, K63, K66, K67, K69, K80, K81, K82, K83, K84, KM3, KM9; KE01: K07, K17; KS01: K02, K03, K08, K09, K60; NA00: NA0, ZA0; NA05: NA5, NA7; NA06: NA6, NA8; RR21: RR21, RR22, RR25; S15A: F90, F97, F98, G01, G02, G11, G12, G30, G31, G32, RR11, RR12, RR31; S15C: G08, G38; S18A: F40, F44, F91, F92, F93, F95, F96, G05, G06, G07, G09, G14, G15, G16, G18, G20, G21, G22, G23, G26, G28, G29, G42, G80, G81, G82, G83, G87; U006: F65, F66, F67, F70, F74, F78, U06, U10, U11, U12, U25; X001: KA1, KA2, KA3, KA4, KA5, KR1, KR2, KR3; XS01: K06, KD1, KD2, KD3. Separate CAFD ID counts by main series, not E-Sys target: G-chassis: of 143 CAFD ids, 52 with BMW's own names, 69 with E-Sys Plus names, the rest dynamically calculated (J029 19+29 of 51, G038 36+43 of 84, G030 44+49 of 99, G008 30+46 of 82, G015 29+44 of 79, G011 50+49 of 108, G001 35+51 of 94, G042 14+35 of 54, G029 19+33 of 58, G007 33+46 of 92, G005 34+50 of 98, G020 24+55 of 93, U006 0+6 of 8, G070 0+4 of 7, G060 0+3 of 7); F-chassis: of 254 CAFD ids, 172 with BMW's own names, 72 with E-Sys Plus names, the rest dynamically calculated (F025 68+17 of 87, F001 108+19 of 130, F010 102+21 of 127, F030 53+36 of 94, F040 18+33 of 54, F015 62+20 of 87, F020 41+34 of 80, F056 38+21 of 64, F045 36+15 of 56). Counts do not guarantee individual ECU coverage.</desc>
 <rect x="0.5" y="0.5" width="759" height="1506" rx="10" fill="#fcfcfb" stroke="#e1e0d9"/>
 <text x="24" y="34" font-size="17" font-weight="600" fill="#0b0b0b">E-Sys connection targets</text>
 <text x="24" y="55" font-size="13" fill="#52514e">Target code (left) and vehicle chassis codes (right)</text>
@@ -57,9 +57,11 @@
 <text x="24" y="626" font-size="17" font-weight="600" fill="#0b0b0b">CAFD name coverage by main series</text>
 <text x="24" y="646" font-size="13" fill="#52514e">These counts use CAFD/FP series codes, not the E-Sys connection targets above.</text>
 <rect x="24" y="661" width="12" height="12" rx="2" fill="#2a78d6"/>
-<text x="42" y="671.5" font-size="12" fill="#52514e">Verified BMW names</text>
-<rect x="184" y="661" width="12" height="12" rx="2" fill="#cfe0f5"/>
-<text x="202" y="671.5" font-size="12" fill="#52514e">Dynamically calculated by OpenLauncher</text>
+<text x="42" y="671.5" font-size="12" fill="#52514e">BMW's own names</text>
+<rect x="164" y="661" width="12" height="12" rx="2" fill="#7eaee8"/>
+<text x="182" y="671.5" font-size="12" fill="#52514e">E-Sys Plus names, shown with (?)</text>
+<rect x="386" y="661" width="12" height="12" rx="2" fill="#d9e7f7"/>
+<text x="404" y="671.5" font-size="12" fill="#52514e">Dynamically calculated by OpenLauncher</text>
 <rect x="16" y="696" width="728" height="32" rx="6" fill="#f3f2ee"/>
 <rect x="16" y="1138" width="728" height="32" rx="6" fill="#f3f2ee"/>
 <line x1="192.0" y1="693" x2="192.0" y2="1409" stroke="#c3c2b7" stroke-width="1"/>
@@ -74,111 +76,134 @@
 <text x="604.0" y="1425" font-size="11" fill="#898781" text-anchor="middle">100%</text>
 <text x="24" y="716.5" font-size="14.5" font-weight="700" fill="#0b0b0b">G-chassis</text>
 <text x="116" y="716.5" font-size="12.5" fill="#52514e">all CAFD ids</text>
-<path d="M193,703 H600 Q604,703 604,707 V717 Q604,721 600,721 H193 Z" fill="#bfd2ec"><title>G-chassis: 23 of 143 CAFD ids dynamically calculated</title></path>
-<path d="M193,703 H537.7342657342658 V721 H193 Z" fill="#1b4f8f"><title>G-chassis: 120 of 143 CAFD ids with verified BMW names</title></path>
-<text x="614" y="716.5" font-size="13.5" font-weight="700" fill="#0b0b0b">84%<tspan dx="5" font-weight="400" fill="#898781">120 of 143</tspan></text>
-<text x="24" y="748.5" font-size="13" font-weight="600" fill="#0b0b0b">G029</text>
-<path d="M193,737 H600 Q604,737 604,741 V747 Q604,751 600,751 H193 Z" fill="#cfe0f5"><title>G029: 1 of 58 CAFD ids dynamically calculated</title></path>
-<path d="M193,737 H596.8965517241379 V751 H193 Z" fill="#2a78d6"><title>G029: 57 of 58 CAFD ids with verified BMW names</title></path>
-<text x="614" y="748.5" font-size="12" font-weight="400" fill="#0b0b0b">98%<tspan dx="5" font-weight="400" fill="#898781">57 of 58</tspan></text>
-<text x="24" y="774.5" font-size="13" font-weight="600" fill="#0b0b0b">G042</text>
-<path d="M193,763 H600 Q604,763 604,767 V773 Q604,777 600,777 H193 Z" fill="#cfe0f5"><title>G042: 1 of 54 CAFD ids dynamically calculated</title></path>
-<path d="M193,763 H596.3703703703704 V777 H193 Z" fill="#2a78d6"><title>G042: 53 of 54 CAFD ids with verified BMW names</title></path>
-<text x="614" y="774.5" font-size="12" font-weight="400" fill="#0b0b0b">98%<tspan dx="5" font-weight="400" fill="#898781">53 of 54</tspan></text>
-<text x="24" y="800.5" font-size="13" font-weight="600" fill="#0b0b0b">J029</text>
-<path d="M193,789 H600 Q604,789 604,793 V799 Q604,803 600,803 H193 Z" fill="#cfe0f5"><title>J029: 1 of 51 CAFD ids dynamically calculated</title></path>
-<path d="M193,789 H595.921568627451 V803 H193 Z" fill="#2a78d6"><title>J029: 50 of 51 CAFD ids with verified BMW names</title></path>
-<text x="614" y="800.5" font-size="12" font-weight="400" fill="#0b0b0b">98%<tspan dx="5" font-weight="400" fill="#898781">50 of 51</tspan></text>
-<text x="24" y="826.5" font-size="13" font-weight="600" fill="#0b0b0b">G015</text>
-<path d="M193,815 H600 Q604,815 604,819 V825 Q604,829 600,829 H193 Z" fill="#cfe0f5"><title>G015: 2 of 79 CAFD ids dynamically calculated</title></path>
-<path d="M193,815 H593.5696202531645 V829 H193 Z" fill="#2a78d6"><title>G015: 77 of 79 CAFD ids with verified BMW names</title></path>
-<text x="614" y="826.5" font-size="12" font-weight="400" fill="#0b0b0b">97%<tspan dx="5" font-weight="400" fill="#898781">77 of 79</tspan></text>
-<text x="24" y="852.5" font-size="13" font-weight="600" fill="#0b0b0b">G020</text>
-<path d="M193,841 H600 Q604,841 604,845 V851 Q604,855 600,855 H193 Z" fill="#cfe0f5"><title>G020: 4 of 93 CAFD ids dynamically calculated</title></path>
-<path d="M193,841 H586.2795698924731 V855 H193 Z" fill="#2a78d6"><title>G020: 89 of 93 CAFD ids with verified BMW names</title></path>
-<text x="614" y="852.5" font-size="12" font-weight="400" fill="#0b0b0b">96%<tspan dx="5" font-weight="400" fill="#898781">89 of 93</tspan></text>
-<text x="24" y="878.5" font-size="13" font-weight="600" fill="#0b0b0b">G001</text>
-<path d="M193,867 H600 Q604,867 604,871 V877 Q604,881 600,881 H193 Z" fill="#cfe0f5"><title>G001: 5 of 94 CAFD ids dynamically calculated</title></path>
-<path d="M193,867 H582.0851063829787 V881 H193 Z" fill="#2a78d6"><title>G001: 89 of 94 CAFD ids with verified BMW names</title></path>
-<text x="614" y="878.5" font-size="12" font-weight="400" fill="#0b0b0b">95%<tspan dx="5" font-weight="400" fill="#898781">89 of 94</tspan></text>
-<text x="24" y="904.5" font-size="13" font-weight="600" fill="#0b0b0b">G011</text>
-<path d="M193,893 H600 Q604,893 604,897 V903 Q604,907 600,907 H193 Z" fill="#cfe0f5"><title>G011: 6 of 108 CAFD ids dynamically calculated</title></path>
-<path d="M193,893 H581.1111111111111 V907 H193 Z" fill="#2a78d6"><title>G011: 102 of 108 CAFD ids with verified BMW names</title></path>
-<text x="614" y="904.5" font-size="12" font-weight="400" fill="#0b0b0b">94%<tspan dx="5" font-weight="400" fill="#898781">102 of 108</tspan></text>
-<text x="24" y="930.5" font-size="13" font-weight="600" fill="#0b0b0b">G030</text>
-<path d="M193,919 H600 Q604,919 604,923 V929 Q604,933 600,933 H193 Z" fill="#cfe0f5"><title>G030: 6 of 99 CAFD ids dynamically calculated</title></path>
-<path d="M193,919 H579.030303030303 V933 H193 Z" fill="#2a78d6"><title>G030: 93 of 99 CAFD ids with verified BMW names</title></path>
-<text x="614" y="930.5" font-size="12" font-weight="400" fill="#0b0b0b">94%<tspan dx="5" font-weight="400" fill="#898781">93 of 99</tspan></text>
-<text x="24" y="956.5" font-size="13" font-weight="600" fill="#0b0b0b">G038</text>
-<path d="M193,945 H600 Q604,945 604,949 V955 Q604,959 600,959 H193 Z" fill="#cfe0f5"><title>G038: 6 of 84 CAFD ids dynamically calculated</title></path>
-<path d="M193,945 H574.5714285714286 V959 H193 Z" fill="#2a78d6"><title>G038: 78 of 84 CAFD ids with verified BMW names</title></path>
-<text x="614" y="956.5" font-size="12" font-weight="400" fill="#0b0b0b">93%<tspan dx="5" font-weight="400" fill="#898781">78 of 84</tspan></text>
-<text x="24" y="982.5" font-size="13" font-weight="600" fill="#0b0b0b">G008</text>
-<path d="M193,971 H600 Q604,971 604,975 V981 Q604,985 600,985 H193 Z" fill="#cfe0f5"><title>G008: 6 of 82 CAFD ids dynamically calculated</title></path>
-<path d="M193,971 H573.8536585365854 V985 H193 Z" fill="#2a78d6"><title>G008: 76 of 82 CAFD ids with verified BMW names</title></path>
-<text x="614" y="982.5" font-size="12" font-weight="400" fill="#0b0b0b">93%<tspan dx="5" font-weight="400" fill="#898781">76 of 82</tspan></text>
+<path d="M193,703 H600 Q604,703 604,707 V717 Q604,721 600,721 H193 Z" fill="#cbdbef"><title>G-chassis: 22 of 143 CAFD ids dynamically calculated</title></path>
+<path d="M193,703 H540.6153846153846 V721 H193 Z" fill="#5f8fcd"><title>G-chassis: 69 of 143 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,703 H341.8181818181818 V721 H193 Z" fill="#1b4f8f"><title>G-chassis: 52 of 143 CAFD ids with BMW's own names</title></path>
+<text x="614" y="716.5" font-size="13.5" font-weight="700" fill="#0b0b0b">36%<tspan font-weight="400" fill="#898781"> + 48% (?)</tspan></text>
+<text x="24" y="748.5" font-size="13" font-weight="600" fill="#0b0b0b">J029</text>
+<path d="M193,737 H600 Q604,737 604,741 V747 Q604,751 600,751 H193 Z" fill="#d9e7f7"><title>J029: 3 of 51 CAFD ids dynamically calculated</title></path>
+<path d="M193,737 H579.7647058823529 V751 H193 Z" fill="#7eaee8"><title>J029: 29 of 51 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,737 H345.4901960784314 V751 H193 Z" fill="#2a78d6"><title>J029: 19 of 51 CAFD ids with BMW's own names</title></path>
+<text x="614" y="748.5" font-size="12" font-weight="400" fill="#0b0b0b">37%<tspan font-weight="400" fill="#898781"> + 57% (?)</tspan></text>
+<text x="24" y="774.5" font-size="13" font-weight="600" fill="#0b0b0b">G038</text>
+<path d="M193,763 H600 Q604,763 604,767 V773 Q604,777 600,777 H193 Z" fill="#d9e7f7"><title>G038: 5 of 84 CAFD ids dynamically calculated</title></path>
+<path d="M193,763 H579.4761904761905 V777 H193 Z" fill="#7eaee8"><title>G038: 43 of 84 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,763 H368.57142857142856 V777 H193 Z" fill="#2a78d6"><title>G038: 36 of 84 CAFD ids with BMW's own names</title></path>
+<text x="614" y="774.5" font-size="12" font-weight="400" fill="#0b0b0b">43%<tspan font-weight="400" fill="#898781"> + 51% (?)</tspan></text>
+<text x="24" y="800.5" font-size="13" font-weight="600" fill="#0b0b0b">G030</text>
+<path d="M193,789 H600 Q604,789 604,793 V799 Q604,803 600,803 H193 Z" fill="#d9e7f7"><title>G030: 6 of 99 CAFD ids dynamically calculated</title></path>
+<path d="M193,789 H579.030303030303 V803 H193 Z" fill="#7eaee8"><title>G030: 49 of 99 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,789 H375.1111111111111 V803 H193 Z" fill="#2a78d6"><title>G030: 44 of 99 CAFD ids with BMW's own names</title></path>
+<text x="614" y="800.5" font-size="12" font-weight="400" fill="#0b0b0b">44%<tspan font-weight="400" fill="#898781"> + 49% (?)</tspan></text>
+<text x="24" y="826.5" font-size="13" font-weight="600" fill="#0b0b0b">G008</text>
+<path d="M193,815 H600 Q604,815 604,819 V825 Q604,829 600,829 H193 Z" fill="#d9e7f7"><title>G008: 6 of 82 CAFD ids dynamically calculated</title></path>
+<path d="M193,815 H573.8536585365854 V829 H193 Z" fill="#7eaee8"><title>G008: 46 of 82 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,815 H342.7317073170732 V829 H193 Z" fill="#2a78d6"><title>G008: 30 of 82 CAFD ids with BMW's own names</title></path>
+<text x="614" y="826.5" font-size="12" font-weight="400" fill="#0b0b0b">37%<tspan font-weight="400" fill="#898781"> + 56% (?)</tspan></text>
+<text x="24" y="852.5" font-size="13" font-weight="600" fill="#0b0b0b">G015</text>
+<path d="M193,841 H600 Q604,841 604,845 V851 Q604,855 600,855 H193 Z" fill="#d9e7f7"><title>G015: 6 of 79 CAFD ids dynamically calculated</title></path>
+<path d="M193,841 H572.7088607594937 V855 H193 Z" fill="#7eaee8"><title>G015: 44 of 79 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,841 H343.24050632911394 V855 H193 Z" fill="#2a78d6"><title>G015: 29 of 79 CAFD ids with BMW's own names</title></path>
+<text x="614" y="852.5" font-size="12" font-weight="400" fill="#0b0b0b">37%<tspan font-weight="400" fill="#898781"> + 56% (?)</tspan></text>
+<text x="24" y="878.5" font-size="13" font-weight="600" fill="#0b0b0b">G011</text>
+<path d="M193,867 H600 Q604,867 604,871 V877 Q604,881 600,881 H193 Z" fill="#d9e7f7"><title>G011: 9 of 108 CAFD ids dynamically calculated</title></path>
+<path d="M193,867 H569.6666666666667 V881 H193 Z" fill="#7eaee8"><title>G011: 49 of 108 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,867 H382.74074074074076 V881 H193 Z" fill="#2a78d6"><title>G011: 50 of 108 CAFD ids with BMW's own names</title></path>
+<text x="614" y="878.5" font-size="12" font-weight="400" fill="#0b0b0b">46%<tspan font-weight="400" fill="#898781"> + 45% (?)</tspan></text>
+<text x="24" y="904.5" font-size="13" font-weight="600" fill="#0b0b0b">G001</text>
+<path d="M193,893 H600 Q604,893 604,897 V903 Q604,907 600,907 H193 Z" fill="#d9e7f7"><title>G001: 8 of 94 CAFD ids dynamically calculated</title></path>
+<path d="M193,893 H568.936170212766 V907 H193 Z" fill="#7eaee8"><title>G001: 51 of 94 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,893 H345.40425531914894 V907 H193 Z" fill="#2a78d6"><title>G001: 35 of 94 CAFD ids with BMW's own names</title></path>
+<text x="614" y="904.5" font-size="12" font-weight="400" fill="#0b0b0b">37%<tspan font-weight="400" fill="#898781"> + 54% (?)</tspan></text>
+<text x="24" y="930.5" font-size="13" font-weight="600" fill="#0b0b0b">G042</text>
+<path d="M193,919 H600 Q604,919 604,923 V929 Q604,933 600,933 H193 Z" fill="#d9e7f7"><title>G042: 5 of 54 CAFD ids dynamically calculated</title></path>
+<path d="M193,919 H565.8518518518518 V933 H193 Z" fill="#7eaee8"><title>G042: 35 of 54 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,919 H298.8148148148148 V933 H193 Z" fill="#2a78d6"><title>G042: 14 of 54 CAFD ids with BMW's own names</title></path>
+<text x="614" y="930.5" font-size="12" font-weight="400" fill="#0b0b0b">26%<tspan font-weight="400" fill="#898781"> + 65% (?)</tspan></text>
+<text x="24" y="956.5" font-size="13" font-weight="600" fill="#0b0b0b">G029</text>
+<path d="M193,945 H600 Q604,945 604,949 V955 Q604,959 600,959 H193 Z" fill="#d9e7f7"><title>G029: 6 of 58 CAFD ids dynamically calculated</title></path>
+<path d="M193,945 H561.3793103448276 V959 H193 Z" fill="#7eaee8"><title>G029: 33 of 58 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,945 H326.9655172413793 V959 H193 Z" fill="#2a78d6"><title>G029: 19 of 58 CAFD ids with BMW's own names</title></path>
+<text x="614" y="956.5" font-size="12" font-weight="400" fill="#0b0b0b">33%<tspan font-weight="400" fill="#898781"> + 57% (?)</tspan></text>
+<text x="24" y="982.5" font-size="13" font-weight="600" fill="#0b0b0b">G007</text>
+<path d="M193,971 H600 Q604,971 604,975 V981 Q604,985 600,985 H193 Z" fill="#d9e7f7"><title>G007: 13 of 92 CAFD ids dynamically calculated</title></path>
+<path d="M193,971 H545.7826086956522 V985 H193 Z" fill="#7eaee8"><title>G007: 46 of 92 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,971 H339.7826086956522 V985 H193 Z" fill="#2a78d6"><title>G007: 33 of 92 CAFD ids with BMW's own names</title></path>
+<text x="614" y="982.5" font-size="12" font-weight="400" fill="#0b0b0b">36%<tspan font-weight="400" fill="#898781"> + 50% (?)</tspan></text>
 <text x="24" y="1008.5" font-size="13" font-weight="600" fill="#0b0b0b">G005</text>
-<path d="M193,997 H600 Q604,997 604,1001 V1007 Q604,1011 600,1011 H193 Z" fill="#cfe0f5"><title>G005: 10 of 98 CAFD ids dynamically calculated</title></path>
-<path d="M193,997 H561.9591836734694 V1011 H193 Z" fill="#2a78d6"><title>G005: 88 of 98 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1008.5" font-size="12" font-weight="400" fill="#0b0b0b">90%<tspan dx="5" font-weight="400" fill="#898781">88 of 98</tspan></text>
-<text x="24" y="1034.5" font-size="13" font-weight="600" fill="#0b0b0b">G007</text>
-<path d="M193,1023 H600 Q604,1023 604,1027 V1033 Q604,1037 600,1037 H193 Z" fill="#cfe0f5"><title>G007: 11 of 92 CAFD ids dynamically calculated</title></path>
-<path d="M193,1023 H554.7391304347826 V1037 H193 Z" fill="#2a78d6"><title>G007: 81 of 92 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1034.5" font-size="12" font-weight="400" fill="#0b0b0b">88%<tspan dx="5" font-weight="400" fill="#898781">81 of 92</tspan></text>
-<text x="24" y="1060.5" font-size="13" font-weight="600" fill="#0b0b0b">G060</text>
-<path d="M193,1049 H600 Q604,1049 604,1053 V1059 Q604,1063 600,1063 H193 Z" fill="#cfe0f5"><title>G060: 3 of 7 CAFD ids dynamically calculated</title></path>
-<path d="M193,1049 H427.42857142857144 V1063 H193 Z" fill="#2a78d6"><title>G060: 4 of 7 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1060.5" font-size="12" font-weight="400" fill="#0b0b0b">57%<tspan dx="5" font-weight="400" fill="#898781">4 of 7</tspan></text>
+<path d="M193,997 H600 Q604,997 604,1001 V1007 Q604,1011 600,1011 H193 Z" fill="#d9e7f7"><title>G005: 14 of 98 CAFD ids dynamically calculated</title></path>
+<path d="M193,997 H545.1428571428571 V1011 H193 Z" fill="#7eaee8"><title>G005: 50 of 98 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,997 H334.9387755102041 V1011 H193 Z" fill="#2a78d6"><title>G005: 34 of 98 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1008.5" font-size="12" font-weight="400" fill="#0b0b0b">35%<tspan font-weight="400" fill="#898781"> + 51% (?)</tspan></text>
+<text x="24" y="1034.5" font-size="13" font-weight="600" fill="#0b0b0b">G020</text>
+<path d="M193,1023 H600 Q604,1023 604,1027 V1033 Q604,1037 600,1037 H193 Z" fill="#d9e7f7"><title>G020: 14 of 93 CAFD ids dynamically calculated</title></path>
+<path d="M193,1023 H541.9784946236559 V1037 H193 Z" fill="#7eaee8"><title>G020: 55 of 93 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1023 H298.3225806451613 V1037 H193 Z" fill="#2a78d6"><title>G020: 24 of 93 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1034.5" font-size="12" font-weight="400" fill="#0b0b0b">26%<tspan font-weight="400" fill="#898781"> + 59% (?)</tspan></text>
+<text x="24" y="1060.5" font-size="13" font-weight="600" fill="#0b0b0b">U006</text>
+<path d="M193,1049 H600 Q604,1049 604,1053 V1059 Q604,1063 600,1063 H193 Z" fill="#d9e7f7"><title>U006: 2 of 8 CAFD ids dynamically calculated</title></path>
+<path d="M193,1049 H501.0 V1063 H193 Z" fill="#7eaee8"><title>U006: 6 of 8 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<text x="614" y="1060.5" font-size="12" font-weight="400" fill="#0b0b0b">0%<tspan font-weight="400" fill="#898781"> + 75% (?)</tspan></text>
 <text x="24" y="1086.5" font-size="13" font-weight="600" fill="#0b0b0b">G070</text>
-<path d="M193,1075 H600 Q604,1075 604,1079 V1085 Q604,1089 600,1089 H193 Z" fill="#cfe0f5"><title>G070: 4 of 7 CAFD ids dynamically calculated</title></path>
-<path d="M193,1075 H368.57142857142856 V1089 H193 Z" fill="#2a78d6"><title>G070: 3 of 7 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1086.5" font-size="12" font-weight="400" fill="#0b0b0b">43%<tspan dx="5" font-weight="400" fill="#898781">3 of 7</tspan></text>
-<text x="24" y="1112.5" font-size="13" font-weight="600" fill="#0b0b0b">U006</text>
-<path d="M193,1101 H600 Q604,1101 604,1105 V1111 Q604,1115 600,1115 H193 Z" fill="#cfe0f5"><title>U006: 5 of 8 CAFD ids dynamically calculated</title></path>
-<path d="M193,1101 H346.5 V1115 H193 Z" fill="#2a78d6"><title>U006: 3 of 8 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1112.5" font-size="12" font-weight="400" fill="#0b0b0b">38%<tspan dx="5" font-weight="400" fill="#898781">3 of 8</tspan></text>
+<path d="M193,1075 H600 Q604,1075 604,1079 V1085 Q604,1089 600,1089 H193 Z" fill="#d9e7f7"><title>G070: 3 of 7 CAFD ids dynamically calculated</title></path>
+<path d="M193,1075 H427.42857142857144 V1089 H193 Z" fill="#7eaee8"><title>G070: 4 of 7 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<text x="614" y="1086.5" font-size="12" font-weight="400" fill="#0b0b0b">0%<tspan font-weight="400" fill="#898781"> + 57% (?)</tspan></text>
+<text x="24" y="1112.5" font-size="13" font-weight="600" fill="#0b0b0b">G060</text>
+<path d="M193,1101 H600 Q604,1101 604,1105 V1111 Q604,1115 600,1115 H193 Z" fill="#d9e7f7"><title>G060: 4 of 7 CAFD ids dynamically calculated</title></path>
+<path d="M193,1101 H368.57142857142856 V1115 H193 Z" fill="#7eaee8"><title>G060: 3 of 7 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<text x="614" y="1112.5" font-size="12" font-weight="400" fill="#0b0b0b">0%<tspan font-weight="400" fill="#898781"> + 43% (?)</tspan></text>
 <text x="24" y="1158.5" font-size="14.5" font-weight="700" fill="#0b0b0b">F-chassis</text>
 <text x="116" y="1158.5" font-size="12.5" fill="#52514e">all CAFD ids</text>
-<path d="M193,1145 H600 Q604,1145 604,1149 V1159 Q604,1163 600,1163 H193 Z" fill="#bfd2ec"><title>F-chassis: 14 of 254 CAFD ids dynamically calculated</title></path>
-<path d="M193,1145 H581.2913385826771 V1163 H193 Z" fill="#1b4f8f"><title>F-chassis: 240 of 254 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1158.5" font-size="13.5" font-weight="700" fill="#0b0b0b">94%<tspan dx="5" font-weight="400" fill="#898781">240 of 254</tspan></text>
-<text x="24" y="1190.5" font-size="13" font-weight="600" fill="#0b0b0b">F001</text>
-<path d="M193,1179 H600 Q604,1179 604,1183 V1189 Q604,1193 600,1193 H193 Z" fill="#cfe0f5"><title>F001: 0 of 130 CAFD ids dynamically calculated</title></path>
-<path d="M193,1179 H600.0 Q604.0,1179 604.0,1183 V1189 Q604.0,1193 600.0,1193 H193 Z" fill="#2a78d6"><title>F001: 130 of 130 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1190.5" font-size="12" font-weight="400" fill="#0b0b0b">100%<tspan dx="5" font-weight="400" fill="#898781">130 of 130</tspan></text>
-<text x="24" y="1216.5" font-size="13" font-weight="600" fill="#0b0b0b">F010</text>
-<path d="M193,1205 H600 Q604,1205 604,1209 V1215 Q604,1219 600,1219 H193 Z" fill="#cfe0f5"><title>F010: 0 of 127 CAFD ids dynamically calculated</title></path>
-<path d="M193,1205 H600.0 Q604.0,1205 604.0,1209 V1215 Q604.0,1219 600.0,1219 H193 Z" fill="#2a78d6"><title>F010: 127 of 127 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1216.5" font-size="12" font-weight="400" fill="#0b0b0b">100%<tspan dx="5" font-weight="400" fill="#898781">127 of 127</tspan></text>
-<text x="24" y="1242.5" font-size="13" font-weight="600" fill="#0b0b0b">F025</text>
-<path d="M193,1231 H600 Q604,1231 604,1235 V1241 Q604,1245 600,1245 H193 Z" fill="#cfe0f5"><title>F025: 0 of 87 CAFD ids dynamically calculated</title></path>
-<path d="M193,1231 H600.0 Q604.0,1231 604.0,1235 V1241 Q604.0,1245 600.0,1245 H193 Z" fill="#2a78d6"><title>F025: 87 of 87 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1242.5" font-size="12" font-weight="400" fill="#0b0b0b">100%<tspan dx="5" font-weight="400" fill="#898781">87 of 87</tspan></text>
+<path d="M193,1145 H600 Q604,1145 604,1149 V1159 Q604,1163 600,1163 H193 Z" fill="#cbdbef"><title>F-chassis: 10 of 254 CAFD ids dynamically calculated</title></path>
+<path d="M193,1145 H587.7795275590552 V1163 H193 Z" fill="#5f8fcd"><title>F-chassis: 72 of 254 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1145 H470.99212598425197 V1163 H193 Z" fill="#1b4f8f"><title>F-chassis: 172 of 254 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1158.5" font-size="13.5" font-weight="700" fill="#0b0b0b">68%<tspan font-weight="400" fill="#898781"> + 28% (?)</tspan></text>
+<text x="24" y="1190.5" font-size="13" font-weight="600" fill="#0b0b0b">F025</text>
+<path d="M193,1179 H600 Q604,1179 604,1183 V1189 Q604,1193 600,1193 H193 Z" fill="#d9e7f7"><title>F025: 2 of 87 CAFD ids dynamically calculated</title></path>
+<path d="M193,1179 H594.528735632184 V1193 H193 Z" fill="#7eaee8"><title>F025: 17 of 87 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1179 H514.0229885057472 V1193 H193 Z" fill="#2a78d6"><title>F025: 68 of 87 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1190.5" font-size="12" font-weight="400" fill="#0b0b0b">78%<tspan font-weight="400" fill="#898781"> + 20% (?)</tspan></text>
+<text x="24" y="1216.5" font-size="13" font-weight="600" fill="#0b0b0b">F001</text>
+<path d="M193,1205 H600 Q604,1205 604,1209 V1215 Q604,1219 600,1219 H193 Z" fill="#d9e7f7"><title>F001: 3 of 130 CAFD ids dynamically calculated</title></path>
+<path d="M193,1205 H594.4923076923077 V1219 H193 Z" fill="#7eaee8"><title>F001: 19 of 130 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1205 H534.2769230769231 V1219 H193 Z" fill="#2a78d6"><title>F001: 108 of 130 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1216.5" font-size="12" font-weight="400" fill="#0b0b0b">83%<tspan font-weight="400" fill="#898781"> + 15% (?)</tspan></text>
+<text x="24" y="1242.5" font-size="13" font-weight="600" fill="#0b0b0b">F010</text>
+<path d="M193,1231 H600 Q604,1231 604,1235 V1241 Q604,1245 600,1245 H193 Z" fill="#d9e7f7"><title>F010: 4 of 127 CAFD ids dynamically calculated</title></path>
+<path d="M193,1231 H591.0236220472441 V1245 H193 Z" fill="#7eaee8"><title>F010: 21 of 127 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1231 H522.8976377952756 V1245 H193 Z" fill="#2a78d6"><title>F010: 102 of 127 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1242.5" font-size="12" font-weight="400" fill="#0b0b0b">80%<tspan font-weight="400" fill="#898781"> + 17% (?)</tspan></text>
 <text x="24" y="1268.5" font-size="13" font-weight="600" fill="#0b0b0b">F030</text>
-<path d="M193,1257 H600 Q604,1257 604,1261 V1267 Q604,1271 600,1271 H193 Z" fill="#cfe0f5"><title>F030: 0 of 94 CAFD ids dynamically calculated</title></path>
-<path d="M193,1257 H600.0 Q604.0,1257 604.0,1261 V1267 Q604.0,1271 600.0,1271 H193 Z" fill="#2a78d6"><title>F030: 94 of 94 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1268.5" font-size="12" font-weight="400" fill="#0b0b0b">100%<tspan dx="5" font-weight="400" fill="#898781">94 of 94</tspan></text>
-<text x="24" y="1294.5" font-size="13" font-weight="600" fill="#0b0b0b">F015</text>
-<path d="M193,1283 H600 Q604,1283 604,1287 V1293 Q604,1297 600,1297 H193 Z" fill="#cfe0f5"><title>F015: 1 of 87 CAFD ids dynamically calculated</title></path>
-<path d="M193,1283 H599.264367816092 V1297 H193 Z" fill="#2a78d6"><title>F015: 86 of 87 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1294.5" font-size="12" font-weight="400" fill="#0b0b0b">99%<tspan dx="5" font-weight="400" fill="#898781">86 of 87</tspan></text>
-<text x="24" y="1320.5" font-size="13" font-weight="600" fill="#0b0b0b">F020</text>
-<path d="M193,1309 H600 Q604,1309 604,1313 V1319 Q604,1323 600,1323 H193 Z" fill="#cfe0f5"><title>F020: 1 of 80 CAFD ids dynamically calculated</title></path>
-<path d="M193,1309 H598.85 V1323 H193 Z" fill="#2a78d6"><title>F020: 79 of 80 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1320.5" font-size="12" font-weight="400" fill="#0b0b0b">99%<tspan dx="5" font-weight="400" fill="#898781">79 of 80</tspan></text>
-<text x="24" y="1346.5" font-size="13" font-weight="600" fill="#0b0b0b">F045</text>
-<path d="M193,1335 H600 Q604,1335 604,1339 V1345 Q604,1349 600,1349 H193 Z" fill="#cfe0f5"><title>F045: 4 of 56 CAFD ids dynamically calculated</title></path>
-<path d="M193,1335 H574.5714285714286 V1349 H193 Z" fill="#2a78d6"><title>F045: 52 of 56 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1346.5" font-size="12" font-weight="400" fill="#0b0b0b">93%<tspan dx="5" font-weight="400" fill="#898781">52 of 56</tspan></text>
+<path d="M193,1257 H600 Q604,1257 604,1261 V1267 Q604,1271 600,1271 H193 Z" fill="#d9e7f7"><title>F030: 5 of 94 CAFD ids dynamically calculated</title></path>
+<path d="M193,1257 H582.0851063829787 V1271 H193 Z" fill="#7eaee8"><title>F030: 36 of 94 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1257 H424.29787234042556 V1271 H193 Z" fill="#2a78d6"><title>F030: 53 of 94 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1268.5" font-size="12" font-weight="400" fill="#0b0b0b">56%<tspan font-weight="400" fill="#898781"> + 38% (?)</tspan></text>
+<text x="24" y="1294.5" font-size="13" font-weight="600" fill="#0b0b0b">F040</text>
+<path d="M193,1283 H600 Q604,1283 604,1287 V1293 Q604,1297 600,1297 H193 Z" fill="#d9e7f7"><title>F040: 3 of 54 CAFD ids dynamically calculated</title></path>
+<path d="M193,1283 H581.1111111111111 V1297 H193 Z" fill="#7eaee8"><title>F040: 33 of 54 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1283 H329.33333333333337 V1297 H193 Z" fill="#2a78d6"><title>F040: 18 of 54 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1294.5" font-size="12" font-weight="400" fill="#0b0b0b">33%<tspan font-weight="400" fill="#898781"> + 61% (?)</tspan></text>
+<text x="24" y="1320.5" font-size="13" font-weight="600" fill="#0b0b0b">F015</text>
+<path d="M193,1309 H600 Q604,1309 604,1313 V1319 Q604,1323 600,1323 H193 Z" fill="#d9e7f7"><title>F015: 5 of 87 CAFD ids dynamically calculated</title></path>
+<path d="M193,1309 H580.3218390804598 V1323 H193 Z" fill="#7eaee8"><title>F015: 20 of 87 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1309 H485.60919540229884 V1323 H193 Z" fill="#2a78d6"><title>F015: 62 of 87 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1320.5" font-size="12" font-weight="400" fill="#0b0b0b">71%<tspan font-weight="400" fill="#898781"> + 23% (?)</tspan></text>
+<text x="24" y="1346.5" font-size="13" font-weight="600" fill="#0b0b0b">F020</text>
+<path d="M193,1335 H600 Q604,1335 604,1339 V1345 Q604,1349 600,1349 H193 Z" fill="#d9e7f7"><title>F020: 5 of 80 CAFD ids dynamically calculated</title></path>
+<path d="M193,1335 H578.25 V1349 H193 Z" fill="#7eaee8"><title>F020: 34 of 80 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1335 H403.15 V1349 H193 Z" fill="#2a78d6"><title>F020: 41 of 80 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1346.5" font-size="12" font-weight="400" fill="#0b0b0b">51%<tspan font-weight="400" fill="#898781"> + 42% (?)</tspan></text>
 <text x="24" y="1372.5" font-size="13" font-weight="600" fill="#0b0b0b">F056</text>
-<path d="M193,1361 H600 Q604,1361 604,1365 V1371 Q604,1375 600,1375 H193 Z" fill="#cfe0f5"><title>F056: 7 of 64 CAFD ids dynamically calculated</title></path>
-<path d="M193,1361 H558.9375 V1375 H193 Z" fill="#2a78d6"><title>F056: 57 of 64 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1372.5" font-size="12" font-weight="400" fill="#0b0b0b">89%<tspan dx="5" font-weight="400" fill="#898781">57 of 64</tspan></text>
-<text x="24" y="1398.5" font-size="13" font-weight="600" fill="#0b0b0b">F040</text>
-<path d="M193,1387 H600 Q604,1387 604,1391 V1397 Q604,1401 600,1401 H193 Z" fill="#cfe0f5"><title>F040: 6 of 54 CAFD ids dynamically calculated</title></path>
-<path d="M193,1387 H558.2222222222222 V1401 H193 Z" fill="#2a78d6"><title>F040: 48 of 54 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1398.5" font-size="12" font-weight="400" fill="#0b0b0b">89%<tspan dx="5" font-weight="400" fill="#898781">48 of 54</tspan></text>
+<path d="M193,1361 H600 Q604,1361 604,1365 V1371 Q604,1375 600,1375 H193 Z" fill="#d9e7f7"><title>F056: 5 of 64 CAFD ids dynamically calculated</title></path>
+<path d="M193,1361 H571.8125 V1375 H193 Z" fill="#7eaee8"><title>F056: 21 of 64 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1361 H436.625 V1375 H193 Z" fill="#2a78d6"><title>F056: 38 of 64 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1372.5" font-size="12" font-weight="400" fill="#0b0b0b">59%<tspan font-weight="400" fill="#898781"> + 33% (?)</tspan></text>
+<text x="24" y="1398.5" font-size="13" font-weight="600" fill="#0b0b0b">F045</text>
+<path d="M193,1387 H600 Q604,1387 604,1391 V1397 Q604,1401 600,1401 H193 Z" fill="#d9e7f7"><title>F045: 5 of 56 CAFD ids dynamically calculated</title></path>
+<path d="M193,1387 H567.2142857142858 V1401 H193 Z" fill="#7eaee8"><title>F045: 15 of 56 CAFD ids with E-Sys Plus names only, shown with (?)</title></path>
+<path d="M193,1387 H456.85714285714283 V1401 H193 Z" fill="#2a78d6"><title>F045: 36 of 56 CAFD ids with BMW's own names</title></path>
+<text x="614" y="1398.5" font-size="12" font-weight="400" fill="#0b0b0b">64%<tspan font-weight="400" fill="#898781"> + 27% (?)</tspan></text>
 <text x="24" y="1447" font-size="11.5" fill="#52514e">Bars count CAFD ids per main series, not individual cars or all functions.</text>
 <text x="24" y="1463" font-size="11.5" fill="#52514e">Family totals count each CAFD id once. G060, G070 and U006 list only 7-8 CAFD ids; G045 and F070 (2-4 ids) are left out.</text>
-<text x="24" y="1479" font-size="11.5" fill="#898781">Percentages: verified share. Data: definitions 2026.11.18.1.</text>
+<text x="24" y="1479" font-size="11.5" fill="#898781">Percentages: CAFD ids with BMW's own names + with E-Sys Plus names only (?). Data: definitions 2026.12.09.</text>
 </svg>
