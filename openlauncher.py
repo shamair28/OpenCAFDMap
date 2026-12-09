@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "ocm"))
 import config  # noqa: E402
 import esys  # noqa: E402
-from esys_targets import CHASSIS_TARGET, target_label  # noqa: E402
+from esys_targets import CHASSIS_TARGET, SERIES_CHASSIS, target_label  # noqa: E402
 import pipeline  # noqa: E402
 import updater  # noqa: E402
 import appicon  # noqa: E402
@@ -26,8 +26,8 @@ import ui_theme as ui  # noqa: E402
 FIELDS = [  # key, label, kind, help
     ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\"),
     ("psdzdata_dir", "psdzdata folder", "dir", "empty = the one E-Sys is set up with"),
-    ("series", "Definition series", "series",
-     "For CAFD/FP definitions only. Find the E-Sys connection target by chassis below."),
+    ("series", "Main series", "series",
+     "The CAFDs' main series (F030 for an F82), not the E-Sys target: see below"),
     ("context", "Reference vehicle", "context", "shortens value labels to what matters for this vehicle class"),
     ("esys_ui_scale", "E-Sys UI scale", "uiscale", "try 1 if E-Sys's window gets drawn over itself on a scaled display"),
     ("esys_language", "E-Sys language", "esyslang", "E-Sys's menus and messages, for E-Sys started by OpenLauncher"),
@@ -46,8 +46,14 @@ MAIN_SERIES = (
 )
 
 
+def series_label(code):
+    """'F030' -> 'F030   F30 F31 F32 F33 F34 F35 F36 F80 F82 F83' (chassis from data\\fa, issue #15)."""
+    chassis = SERIES_CHASSIS.get(code)
+    return f"{code}   {' '.join(chassis)}" if chassis else code
+
+
 def series_code(text):
-    """Normalize a typed definition series; also accept older labels with a code prefix."""
+    """'F030   F30 F31 ...' -> 'F030' (or whatever code was typed)."""
     return (text or "").strip().split(" ")[0].upper()
 
 
@@ -358,7 +364,8 @@ class OpenLauncher(tk.Tk):
             if kind == "context":
                 w = ttk.Combobox(s, textvariable=v, values=contexts, state="readonly")
             elif kind == "series":            # editable: the list, or any other code typed in
-                w = ttk.Combobox(s, textvariable=v, values=MAIN_SERIES, height=16)
+                v.set(series_label(v.get()))
+                w = ttk.Combobox(s, textvariable=v, values=[series_label(c) for c in MAIN_SERIES], height=16)
             elif kind == "uiscale":           # the choices, or a number typed in
                 v.set(esys.ui_scale_label(v.get()))
                 w = ttk.Combobox(s, textvariable=v, values=[lbl for _, lbl in esys.UI_SCALES])
@@ -385,9 +392,11 @@ class OpenLauncher(tk.Tk):
         target = ui.card(page, padding=(22, 16))
         target.outer.pack(fill="x", pady=(14, 0))
         ttk.Label(target, text="E-Sys connection target", style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
-        chassis = ttk.Combobox(target, values=sorted(CHASSIS_TARGET), state="readonly", width=12)
+        chassis = ttk.Combobox(target, values=list(CHASSIS_TARGET), state="readonly", width=12)
         chassis.pack(side="left")
-        target_help = ttk.Label(target, text="Choose your chassis code", style="CardMuted.TLabel")
+        target_help = ttk.Label(target, text=("Choose your chassis code" if CHASSIS_TARGET else
+                                              "No chassis list yet: Check for updates brings data\\fa"),
+                                style="CardMuted.TLabel")
         target_help.pack(side="left", padx=(12, 0))
         chassis.bind("<<ComboboxSelected>>",
                      lambda _: target_help.configure(text=f"Select {target_label(CHASSIS_TARGET[chassis.get()])} in E-Sys"))
@@ -459,7 +468,7 @@ class OpenLauncher(tk.Tk):
         config.save(self.cfg)
         self.cfg = config.load()
         self.vars["workspace"].set(self.cfg["workspace"])
-        self.vars["series"].set(self.cfg["series"])
+        self.vars["series"].set(series_label(self.cfg["series"]))
         self.vars["esys_ui_scale"].set(esys.ui_scale_label(self.cfg["esys_ui_scale"]))
         self.vars["esys_language"].set(esys.esys_language_label(self.cfg["esys_language"]))
         self.refresh_status()

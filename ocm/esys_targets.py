@@ -1,27 +1,67 @@
-"""E-Sys connection targets, independent of the CAFD/FP definition series."""
+r"""Vehicle chassis, CAFD/FP main series and E-Sys connection targets, from psdzdata's own tables.
 
-TARGET_CHASSIS = {
-    "F001": "F01 F02 F03 F04 F07 RR04 RR05 RR06",
-    "F010": "F05 F06 F10 F11 F12 F13 F18",
-    "F020": "F20 F21 F22 F23 F30 F31 F32 F33 F34 F35 F36 F80 F82 F83 F87 F88",
-    "F025": "F15 F16 F25 F26 F85 F86",
-    "F056": "F39 F45 F46 F47 F48 F49 F52 F54 F55 F56 F57 F60",
-    "I001": "I01 I12 I15",
-    "I020": "I20",
-    "K001": ("K10 K18 K19 K21 K22 K23 K32 K33 K34 K35 K45 K46 K47 K48 K49 KM03 "
-             "K50 K51 K52 K53 K54 K61 K63 K66 K67 K69 K80 K81 K82 K83 K84 KM09"),
-    "KE01": "K07 K17",
-    "KS01": "K02 K03 K08 K09 K60",
-    "RR21": "RR21 RR22 RR25",
-    "S15A": "F90 F97 F98 G01 G02 G11 G12 G13 G30 G31 G32 RR11 RR12 RR31",
-    "S15C": "G08 G38",
-    "S18A": ("F40 F42 F44 F91 F92 F93 F95 F96 G05 G07 G09 G14 G15 G16 G18 G20 "
-             "G21 G22 G23 G24 G26 G28 G29 G42 G80 G81 G82 G83 G87"),
-    "U006": "F65 F66 F67 F70 F74 F78 U06 U10 U11 U12 U25 U28",
-}
+Three different groupings, often mixed up (issue #15):
+  chassis            what the car is: F82
+  main series        the series code in the CAFDs' vehicle profile (FP), which OpenLauncher builds definitions for
+                     (Settings > Main series): F030 for an F82
+  E-Sys target       the I-step series E-Sys connects with (F020-23-07-550): F020 for an F82, shown as F20 in E-Sys
 
-CHASSIS_TARGET = {chassis: target for target, codes in TARGET_CHASSIS.items() for chassis in codes.split()}
-TARGET_ALIASES = {"F010": "F10", "F020": "F20", "F025": "F25"}
+data\fa\typekeys.tsv.gz (ocm\fa_tables.py, from psdzdata's KIS and the ISTA database) gives every type key its
+chassis, main series and KIS group; the KIS groups psdzdata ships (data\fa\SOURCES.txt, "KIS <group> <version>")
+are the E-Sys targets. Older groups the ISTA database also knows (E060, R056, K024...) aren't E-Sys targets and are
+left out, and so are targets your psdzdata doesn't ship (a Lite psdzdata has no S18T for the J29 Supra)."""
+import csv
+import gzip
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402
+
+FA_DIR = os.path.join(config.DATA, "fa")
+TARGET_ALIASES = {"F010": "F10", "F020": "F20", "F025": "F25"}   # how E-Sys's target list shows these
+
+
+def _natural(code):
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", code)]
+
+
+def _targets_shipped(folder):
+    p = os.path.join(folder, "SOURCES.txt")
+    if not os.path.exists(p):
+        return set()
+    with open(p, encoding="utf-8") as f:
+        return {m.group(1) for m in (re.match(r"KIS (\S+) ", line) for line in f) if m}
+
+
+def load(folder=FA_DIR):
+    """-> (target -> [chassis], chassis -> target, main series -> [chassis]), all sorted; empty when the tables
+    are missing (Check for updates brings them)."""
+    p = os.path.join(folder, "typekeys.tsv.gz")
+    if not os.path.exists(p):
+        return {}, {}, {}
+    shipped = _targets_shipped(folder)
+    groups, series = defaultdict(Counter), defaultdict(set)
+    with gzip.open(p, "rt", encoding="utf-8") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            ch = (r.get("series") or "").strip()
+            if not ch:
+                continue
+            if r.get("kis_group") in shipped:
+                groups[ch][r["kis_group"]] += 1
+            if (r.get("main_series") or "").strip():
+                series[r["main_series"].strip()].add(ch)
+    chassis_target = {ch: c.most_common(1)[0][0] for ch, c in groups.items()}
+    target_chassis = defaultdict(list)
+    for ch, t in chassis_target.items():
+        target_chassis[t].append(ch)
+    order = lambda d: {k: sorted(v, key=_natural) for k, v in sorted(d.items())}  # noqa: E731
+    return order(target_chassis), dict(sorted(chassis_target.items(), key=lambda x: _natural(x[0]))), order(series)
+
+
+TARGET_CHASSIS, CHASSIS_TARGET, SERIES_CHASSIS = load()
 
 
 def target_label(target):

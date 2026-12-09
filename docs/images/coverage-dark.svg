@@ -1,166 +1,184 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1318" viewBox="0 0 760 1318" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1507" viewBox="0 0 760 1507" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">E-Sys connection targets and CAFD name coverage</title>
-<desc id="d">E-Sys connection targets by chassis: F001: F01, F02, F03, F04, F07, RR04, RR05, RR06; F010: F05, F06, F10, F11, F12, F13, F18; F020: F20, F21, F22, F23, F30, F31, F32, F33, F34, F35, F36, F80, F82, F83, F87, F88; F025: F15, F16, F25, F26, F85, F86; F056: F39, F45, F46, F47, F48, F49, F52, F54, F55, F56, F57, F60; I001: I01, I12, I15; I020: I20; K001: K10, K18, K19, K21, K22, K23, K32, K33, K34, K35, K45, K46, K47, K48, K49, KM03, K50, K51, K52, K53, K54, K61, K63, K66, K67, K69, K80, K81, K82, K83, K84, KM09; KE01: K07, K17; KS01: K02, K03, K08, K09, K60; RR21: RR21, RR22, RR25; S15A: F90, F97, F98, G01, G02, G11, G12, G13, G30, G31, G32, RR11, RR12, RR31; S15C: G08, G38; S18A: F40, F42, F44, F91, F92, F93, F95, F96, G05, G07, G09, G14, G15, G16, G18, G20, G21, G22, G23, G24, G26, G28, G29, G42, G80, G81, G82, G83, G87; U006: F65, F66, F67, F70, F74, F78, U06, U10, U11, U12, U25, U28. Separate CAFD ID counts by definition series, not E-Sys target: G-chassis: 120 of 143 CAFD ids verified, the rest dynamically calculated (G029 57 of 58, G042 53 of 54, J029 50 of 51, G015 77 of 79, G020 89 of 93, G001 89 of 94, G011 102 of 108, G030 93 of 99, G038 78 of 84, G008 76 of 82, G005 88 of 98, G007 81 of 92, G060 4 of 7, G070 3 of 7, U006 3 of 8); F-chassis: 240 of 254 CAFD ids verified, the rest dynamically calculated (F001 130 of 130, F010 127 of 127, F025 87 of 87, F030 94 of 94, F015 86 of 87, F020 79 of 80, F045 52 of 56, F056 57 of 64, F040 48 of 54). Counts do not guarantee individual ECU coverage.</desc>
-<rect x="0.5" y="0.5" width="759" height="1317" rx="10" fill="#1a1a19" stroke="#2c2c2a"/>
+<desc id="d">E-Sys connection targets by chassis: F001: F01, F02, F03, F04, F07, RR4, RR5, RR6; F010: F06, F10, F11, F12, F13, F18; F020: F20, F21, F22, F23, F30, F31, F32, F33, F34, F35, F36, F80, F82, F83, F87; F025: F15, F16, F25, F26, F85, F86; F056: F39, F45, F46, F48, F49, F52, F54, F55, F56, F57, F60; G045: G45, G48; G065: G65; G070: G50, G60, G61, G68, G70, G73, G90, G99; I001: I01, I12, I15; I020: I20; J001: J01, J05; K001: K18, K19, K21, K22, K23, K32, K33, K34, K35, K46, K47, K48, K49, K50, K51, K52, K53, K54, K61, K63, K66, K67, K69, K80, K81, K82, K83, K84, KM3, KM9; KE01: K07, K17; KS01: K02, K03, K08, K09, K60; NA00: NA0, ZA0; NA05: NA5, NA7; NA06: NA6, NA8; RR21: RR21, RR22, RR25; S15A: F90, F97, F98, G01, G02, G11, G12, G30, G31, G32, RR11, RR12, RR31; S15C: G08, G38; S18A: F40, F44, F91, F92, F93, F95, F96, G05, G06, G07, G09, G14, G15, G16, G18, G20, G21, G22, G23, G26, G28, G29, G42, G80, G81, G82, G83, G87; U006: F65, F66, F67, F70, F74, F78, U06, U10, U11, U12, U25; X001: KA1, KA2, KA3, KA4, KA5, KR1, KR2, KR3; XS01: K06, KD1, KD2, KD3. Separate CAFD ID counts by main series, not E-Sys target: G-chassis: 120 of 143 CAFD ids verified, the rest dynamically calculated (G029 57 of 58, G042 53 of 54, J029 50 of 51, G015 77 of 79, G020 89 of 93, G001 89 of 94, G011 102 of 108, G030 93 of 99, G038 78 of 84, G008 76 of 82, G005 88 of 98, G007 81 of 92, G060 4 of 7, G070 3 of 7, U006 3 of 8); F-chassis: 240 of 254 CAFD ids verified, the rest dynamically calculated (F001 130 of 130, F010 127 of 127, F025 87 of 87, F030 94 of 94, F015 86 of 87, F020 79 of 80, F045 52 of 56, F056 57 of 64, F040 48 of 54). Counts do not guarantee individual ECU coverage.</desc>
+<rect x="0.5" y="0.5" width="759" height="1506" rx="10" fill="#1a1a19" stroke="#2c2c2a"/>
 <text x="24" y="34" font-size="17" font-weight="600" fill="#f0efec">E-Sys connection targets</text>
 <text x="24" y="55" font-size="13" fill="#c3c2b7">Target code (left) and vehicle chassis codes (right)</text>
 <text x="24" y="76" font-size="13" font-weight="600" fill="#f0efec">F001</text>
-<text x="121" y="76" font-size="12" fill="#c3c2b7">F01, F02, F03, F04, F07, RR04, RR05, RR06</text>
+<text x="121" y="76" font-size="12" fill="#c3c2b7">F01, F02, F03, F04, F07, RR4, RR5, RR6</text>
 <text x="24" y="97" font-size="13" font-weight="600" fill="#f0efec">F010 (F10)</text>
-<text x="121" y="97" font-size="12" fill="#c3c2b7">F05, F06, F10, F11, F12, F13, F18</text>
+<text x="121" y="97" font-size="12" fill="#c3c2b7">F06, F10, F11, F12, F13, F18</text>
 <text x="24" y="118" font-size="13" font-weight="600" fill="#f0efec">F020 (F20)</text>
-<text x="121" y="118" font-size="12" fill="#c3c2b7">F20, F21, F22, F23, F30, F31, F32, F33, F34, F35, F36, F80, F82, F83, F87, F88</text>
+<text x="121" y="118" font-size="12" fill="#c3c2b7">F20, F21, F22, F23, F30, F31, F32, F33, F34, F35, F36, F80, F82, F83, F87</text>
 <text x="24" y="139" font-size="13" font-weight="600" fill="#f0efec">F025 (F25)</text>
 <text x="121" y="139" font-size="12" fill="#c3c2b7">F15, F16, F25, F26, F85, F86</text>
 <text x="24" y="160" font-size="13" font-weight="600" fill="#f0efec">F056</text>
-<text x="121" y="160" font-size="12" fill="#c3c2b7">F39, F45, F46, F47, F48, F49, F52, F54, F55, F56, F57, F60</text>
-<text x="24" y="181" font-size="13" font-weight="600" fill="#f0efec">I001</text>
-<text x="121" y="181" font-size="12" fill="#c3c2b7">I01, I12, I15</text>
-<text x="24" y="202" font-size="13" font-weight="600" fill="#f0efec">I020</text>
-<text x="121" y="202" font-size="12" fill="#c3c2b7">I20</text>
-<text x="24" y="223" font-size="13" font-weight="600" fill="#f0efec">K001</text>
-<text x="121" y="223" font-size="12" fill="#c3c2b7">K10, K18, K19, K21, K22, K23, K32, K33, K34, K35, K45, K46, K47, K48, K49, KM03</text>
-<text x="121" y="244" font-size="12" fill="#c3c2b7">K50, K51, K52, K53, K54, K61, K63, K66, K67, K69, K80, K81, K82, K83, K84, KM09</text>
-<text x="24" y="265" font-size="13" font-weight="600" fill="#f0efec">KE01</text>
-<text x="121" y="265" font-size="12" fill="#c3c2b7">K07, K17</text>
-<text x="24" y="286" font-size="13" font-weight="600" fill="#f0efec">KS01</text>
-<text x="121" y="286" font-size="12" fill="#c3c2b7">K02, K03, K08, K09, K60</text>
-<text x="24" y="307" font-size="13" font-weight="600" fill="#f0efec">RR21</text>
-<text x="121" y="307" font-size="12" fill="#c3c2b7">RR21, RR22, RR25</text>
-<text x="24" y="328" font-size="13" font-weight="600" fill="#f0efec">S15A</text>
-<text x="121" y="328" font-size="12" fill="#c3c2b7">F90, F97, F98, G01, G02, G11, G12, G13, G30, G31, G32, RR11, RR12, RR31</text>
-<text x="24" y="349" font-size="13" font-weight="600" fill="#f0efec">S15C</text>
-<text x="121" y="349" font-size="12" fill="#c3c2b7">G08, G38</text>
-<text x="24" y="370" font-size="13" font-weight="600" fill="#f0efec">S18A</text>
-<text x="121" y="370" font-size="12" fill="#c3c2b7">F40, F42, F44, F91, F92, F93, F95, F96, G05, G07, G09, G14, G15, G16, G18, G20</text>
-<text x="121" y="391" font-size="12" fill="#c3c2b7">G21, G22, G23, G24, G26, G28, G29, G42, G80, G81, G82, G83, G87</text>
-<text x="24" y="412" font-size="13" font-weight="600" fill="#f0efec">U006</text>
-<text x="121" y="412" font-size="12" fill="#c3c2b7">F65, F66, F67, F70, F74, F78, U06, U10, U11, U12, U25, U28</text>
-<text x="24" y="437" font-size="17" font-weight="600" fill="#f0efec">CAFD name coverage by definition series</text>
-<text x="24" y="457" font-size="13" fill="#c3c2b7">These counts use CAFD/FP series codes, not the E-Sys connection targets above.</text>
-<rect x="24" y="472" width="12" height="12" rx="2" fill="#3987e5"/>
-<text x="42" y="482.5" font-size="12" fill="#c3c2b7">Verified BMW names</text>
-<rect x="184" y="472" width="12" height="12" rx="2" fill="#28384d"/>
-<text x="202" y="482.5" font-size="12" fill="#c3c2b7">Dynamically calculated by OpenLauncher</text>
-<rect x="16" y="507" width="728" height="32" rx="6" fill="#232322"/>
-<rect x="16" y="949" width="728" height="32" rx="6" fill="#232322"/>
-<line x1="192.0" y1="504" x2="192.0" y2="1220" stroke="#383835" stroke-width="1"/>
-<text x="192.0" y="1236" font-size="11" fill="#898781" text-anchor="middle">0%</text>
-<line x1="295.0" y1="504" x2="295.0" y2="1220" stroke="#2c2c2a" stroke-width="1"/>
-<text x="295.0" y="1236" font-size="11" fill="#898781" text-anchor="middle">25%</text>
-<line x1="398.0" y1="504" x2="398.0" y2="1220" stroke="#2c2c2a" stroke-width="1"/>
-<text x="398.0" y="1236" font-size="11" fill="#898781" text-anchor="middle">50%</text>
-<line x1="501.0" y1="504" x2="501.0" y2="1220" stroke="#2c2c2a" stroke-width="1"/>
-<text x="501.0" y="1236" font-size="11" fill="#898781" text-anchor="middle">75%</text>
-<line x1="604.0" y1="504" x2="604.0" y2="1220" stroke="#2c2c2a" stroke-width="1"/>
-<text x="604.0" y="1236" font-size="11" fill="#898781" text-anchor="middle">100%</text>
-<text x="24" y="527.5" font-size="14.5" font-weight="700" fill="#f0efec">G-chassis</text>
-<text x="116" y="527.5" font-size="12.5" fill="#c3c2b7">all CAFD ids</text>
-<path d="M193,514 H600 Q604,514 604,518 V528 Q604,532 600,532 H193 Z" fill="#334760"><title>G-chassis: 23 of 143 CAFD ids dynamically calculated</title></path>
-<path d="M193,514 H537.7342657342658 V532 H193 Z" fill="#8bbcf5"><title>G-chassis: 120 of 143 CAFD ids with verified BMW names</title></path>
-<text x="614" y="527.5" font-size="13.5" font-weight="700" fill="#f0efec">84%<tspan dx="5" font-weight="400" fill="#898781">120 of 143</tspan></text>
-<text x="24" y="559.5" font-size="13" font-weight="600" fill="#f0efec">G029</text>
-<path d="M193,548 H600 Q604,548 604,552 V558 Q604,562 600,562 H193 Z" fill="#28384d"><title>G029: 1 of 58 CAFD ids dynamically calculated</title></path>
-<path d="M193,548 H596.8965517241379 V562 H193 Z" fill="#3987e5"><title>G029: 57 of 58 CAFD ids with verified BMW names</title></path>
-<text x="614" y="559.5" font-size="12" font-weight="400" fill="#f0efec">98%<tspan dx="5" font-weight="400" fill="#898781">57 of 58</tspan></text>
-<text x="24" y="585.5" font-size="13" font-weight="600" fill="#f0efec">G042</text>
-<path d="M193,574 H600 Q604,574 604,578 V584 Q604,588 600,588 H193 Z" fill="#28384d"><title>G042: 1 of 54 CAFD ids dynamically calculated</title></path>
-<path d="M193,574 H596.3703703703704 V588 H193 Z" fill="#3987e5"><title>G042: 53 of 54 CAFD ids with verified BMW names</title></path>
-<text x="614" y="585.5" font-size="12" font-weight="400" fill="#f0efec">98%<tspan dx="5" font-weight="400" fill="#898781">53 of 54</tspan></text>
-<text x="24" y="611.5" font-size="13" font-weight="600" fill="#f0efec">J029</text>
-<path d="M193,600 H600 Q604,600 604,604 V610 Q604,614 600,614 H193 Z" fill="#28384d"><title>J029: 1 of 51 CAFD ids dynamically calculated</title></path>
-<path d="M193,600 H595.921568627451 V614 H193 Z" fill="#3987e5"><title>J029: 50 of 51 CAFD ids with verified BMW names</title></path>
-<text x="614" y="611.5" font-size="12" font-weight="400" fill="#f0efec">98%<tspan dx="5" font-weight="400" fill="#898781">50 of 51</tspan></text>
-<text x="24" y="637.5" font-size="13" font-weight="600" fill="#f0efec">G015</text>
-<path d="M193,626 H600 Q604,626 604,630 V636 Q604,640 600,640 H193 Z" fill="#28384d"><title>G015: 2 of 79 CAFD ids dynamically calculated</title></path>
-<path d="M193,626 H593.5696202531645 V640 H193 Z" fill="#3987e5"><title>G015: 77 of 79 CAFD ids with verified BMW names</title></path>
-<text x="614" y="637.5" font-size="12" font-weight="400" fill="#f0efec">97%<tspan dx="5" font-weight="400" fill="#898781">77 of 79</tspan></text>
-<text x="24" y="663.5" font-size="13" font-weight="600" fill="#f0efec">G020</text>
-<path d="M193,652 H600 Q604,652 604,656 V662 Q604,666 600,666 H193 Z" fill="#28384d"><title>G020: 4 of 93 CAFD ids dynamically calculated</title></path>
-<path d="M193,652 H586.2795698924731 V666 H193 Z" fill="#3987e5"><title>G020: 89 of 93 CAFD ids with verified BMW names</title></path>
-<text x="614" y="663.5" font-size="12" font-weight="400" fill="#f0efec">96%<tspan dx="5" font-weight="400" fill="#898781">89 of 93</tspan></text>
-<text x="24" y="689.5" font-size="13" font-weight="600" fill="#f0efec">G001</text>
-<path d="M193,678 H600 Q604,678 604,682 V688 Q604,692 600,692 H193 Z" fill="#28384d"><title>G001: 5 of 94 CAFD ids dynamically calculated</title></path>
-<path d="M193,678 H582.0851063829787 V692 H193 Z" fill="#3987e5"><title>G001: 89 of 94 CAFD ids with verified BMW names</title></path>
-<text x="614" y="689.5" font-size="12" font-weight="400" fill="#f0efec">95%<tspan dx="5" font-weight="400" fill="#898781">89 of 94</tspan></text>
-<text x="24" y="715.5" font-size="13" font-weight="600" fill="#f0efec">G011</text>
-<path d="M193,704 H600 Q604,704 604,708 V714 Q604,718 600,718 H193 Z" fill="#28384d"><title>G011: 6 of 108 CAFD ids dynamically calculated</title></path>
-<path d="M193,704 H581.1111111111111 V718 H193 Z" fill="#3987e5"><title>G011: 102 of 108 CAFD ids with verified BMW names</title></path>
-<text x="614" y="715.5" font-size="12" font-weight="400" fill="#f0efec">94%<tspan dx="5" font-weight="400" fill="#898781">102 of 108</tspan></text>
-<text x="24" y="741.5" font-size="13" font-weight="600" fill="#f0efec">G030</text>
-<path d="M193,730 H600 Q604,730 604,734 V740 Q604,744 600,744 H193 Z" fill="#28384d"><title>G030: 6 of 99 CAFD ids dynamically calculated</title></path>
-<path d="M193,730 H579.030303030303 V744 H193 Z" fill="#3987e5"><title>G030: 93 of 99 CAFD ids with verified BMW names</title></path>
-<text x="614" y="741.5" font-size="12" font-weight="400" fill="#f0efec">94%<tspan dx="5" font-weight="400" fill="#898781">93 of 99</tspan></text>
-<text x="24" y="767.5" font-size="13" font-weight="600" fill="#f0efec">G038</text>
-<path d="M193,756 H600 Q604,756 604,760 V766 Q604,770 600,770 H193 Z" fill="#28384d"><title>G038: 6 of 84 CAFD ids dynamically calculated</title></path>
-<path d="M193,756 H574.5714285714286 V770 H193 Z" fill="#3987e5"><title>G038: 78 of 84 CAFD ids with verified BMW names</title></path>
-<text x="614" y="767.5" font-size="12" font-weight="400" fill="#f0efec">93%<tspan dx="5" font-weight="400" fill="#898781">78 of 84</tspan></text>
-<text x="24" y="793.5" font-size="13" font-weight="600" fill="#f0efec">G008</text>
-<path d="M193,782 H600 Q604,782 604,786 V792 Q604,796 600,796 H193 Z" fill="#28384d"><title>G008: 6 of 82 CAFD ids dynamically calculated</title></path>
-<path d="M193,782 H573.8536585365854 V796 H193 Z" fill="#3987e5"><title>G008: 76 of 82 CAFD ids with verified BMW names</title></path>
-<text x="614" y="793.5" font-size="12" font-weight="400" fill="#f0efec">93%<tspan dx="5" font-weight="400" fill="#898781">76 of 82</tspan></text>
-<text x="24" y="819.5" font-size="13" font-weight="600" fill="#f0efec">G005</text>
-<path d="M193,808 H600 Q604,808 604,812 V818 Q604,822 600,822 H193 Z" fill="#28384d"><title>G005: 10 of 98 CAFD ids dynamically calculated</title></path>
-<path d="M193,808 H561.9591836734694 V822 H193 Z" fill="#3987e5"><title>G005: 88 of 98 CAFD ids with verified BMW names</title></path>
-<text x="614" y="819.5" font-size="12" font-weight="400" fill="#f0efec">90%<tspan dx="5" font-weight="400" fill="#898781">88 of 98</tspan></text>
-<text x="24" y="845.5" font-size="13" font-weight="600" fill="#f0efec">G007</text>
-<path d="M193,834 H600 Q604,834 604,838 V844 Q604,848 600,848 H193 Z" fill="#28384d"><title>G007: 11 of 92 CAFD ids dynamically calculated</title></path>
-<path d="M193,834 H554.7391304347826 V848 H193 Z" fill="#3987e5"><title>G007: 81 of 92 CAFD ids with verified BMW names</title></path>
-<text x="614" y="845.5" font-size="12" font-weight="400" fill="#f0efec">88%<tspan dx="5" font-weight="400" fill="#898781">81 of 92</tspan></text>
-<text x="24" y="871.5" font-size="13" font-weight="600" fill="#f0efec">G060</text>
-<path d="M193,860 H600 Q604,860 604,864 V870 Q604,874 600,874 H193 Z" fill="#28384d"><title>G060: 3 of 7 CAFD ids dynamically calculated</title></path>
-<path d="M193,860 H427.42857142857144 V874 H193 Z" fill="#3987e5"><title>G060: 4 of 7 CAFD ids with verified BMW names</title></path>
-<text x="614" y="871.5" font-size="12" font-weight="400" fill="#f0efec">57%<tspan dx="5" font-weight="400" fill="#898781">4 of 7</tspan></text>
-<text x="24" y="897.5" font-size="13" font-weight="600" fill="#f0efec">G070</text>
-<path d="M193,886 H600 Q604,886 604,890 V896 Q604,900 600,900 H193 Z" fill="#28384d"><title>G070: 4 of 7 CAFD ids dynamically calculated</title></path>
-<path d="M193,886 H368.57142857142856 V900 H193 Z" fill="#3987e5"><title>G070: 3 of 7 CAFD ids with verified BMW names</title></path>
-<text x="614" y="897.5" font-size="12" font-weight="400" fill="#f0efec">43%<tspan dx="5" font-weight="400" fill="#898781">3 of 7</tspan></text>
-<text x="24" y="923.5" font-size="13" font-weight="600" fill="#f0efec">U006</text>
-<path d="M193,912 H600 Q604,912 604,916 V922 Q604,926 600,926 H193 Z" fill="#28384d"><title>U006: 5 of 8 CAFD ids dynamically calculated</title></path>
-<path d="M193,912 H346.5 V926 H193 Z" fill="#3987e5"><title>U006: 3 of 8 CAFD ids with verified BMW names</title></path>
-<text x="614" y="923.5" font-size="12" font-weight="400" fill="#f0efec">38%<tspan dx="5" font-weight="400" fill="#898781">3 of 8</tspan></text>
-<text x="24" y="969.5" font-size="14.5" font-weight="700" fill="#f0efec">F-chassis</text>
-<text x="116" y="969.5" font-size="12.5" fill="#c3c2b7">all CAFD ids</text>
-<path d="M193,956 H600 Q604,956 604,960 V970 Q604,974 600,974 H193 Z" fill="#334760"><title>F-chassis: 14 of 254 CAFD ids dynamically calculated</title></path>
-<path d="M193,956 H581.2913385826771 V974 H193 Z" fill="#8bbcf5"><title>F-chassis: 240 of 254 CAFD ids with verified BMW names</title></path>
-<text x="614" y="969.5" font-size="13.5" font-weight="700" fill="#f0efec">94%<tspan dx="5" font-weight="400" fill="#898781">240 of 254</tspan></text>
-<text x="24" y="1001.5" font-size="13" font-weight="600" fill="#f0efec">F001</text>
-<path d="M193,990 H600 Q604,990 604,994 V1000 Q604,1004 600,1004 H193 Z" fill="#28384d"><title>F001: 0 of 130 CAFD ids dynamically calculated</title></path>
-<path d="M193,990 H600.0 Q604.0,990 604.0,994 V1000 Q604.0,1004 600.0,1004 H193 Z" fill="#3987e5"><title>F001: 130 of 130 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1001.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">130 of 130</tspan></text>
-<text x="24" y="1027.5" font-size="13" font-weight="600" fill="#f0efec">F010</text>
-<path d="M193,1016 H600 Q604,1016 604,1020 V1026 Q604,1030 600,1030 H193 Z" fill="#28384d"><title>F010: 0 of 127 CAFD ids dynamically calculated</title></path>
-<path d="M193,1016 H600.0 Q604.0,1016 604.0,1020 V1026 Q604.0,1030 600.0,1030 H193 Z" fill="#3987e5"><title>F010: 127 of 127 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1027.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">127 of 127</tspan></text>
-<text x="24" y="1053.5" font-size="13" font-weight="600" fill="#f0efec">F025</text>
-<path d="M193,1042 H600 Q604,1042 604,1046 V1052 Q604,1056 600,1056 H193 Z" fill="#28384d"><title>F025: 0 of 87 CAFD ids dynamically calculated</title></path>
-<path d="M193,1042 H600.0 Q604.0,1042 604.0,1046 V1052 Q604.0,1056 600.0,1056 H193 Z" fill="#3987e5"><title>F025: 87 of 87 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1053.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">87 of 87</tspan></text>
-<text x="24" y="1079.5" font-size="13" font-weight="600" fill="#f0efec">F030</text>
-<path d="M193,1068 H600 Q604,1068 604,1072 V1078 Q604,1082 600,1082 H193 Z" fill="#28384d"><title>F030: 0 of 94 CAFD ids dynamically calculated</title></path>
-<path d="M193,1068 H600.0 Q604.0,1068 604.0,1072 V1078 Q604.0,1082 600.0,1082 H193 Z" fill="#3987e5"><title>F030: 94 of 94 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1079.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">94 of 94</tspan></text>
-<text x="24" y="1105.5" font-size="13" font-weight="600" fill="#f0efec">F015</text>
-<path d="M193,1094 H600 Q604,1094 604,1098 V1104 Q604,1108 600,1108 H193 Z" fill="#28384d"><title>F015: 1 of 87 CAFD ids dynamically calculated</title></path>
-<path d="M193,1094 H599.264367816092 V1108 H193 Z" fill="#3987e5"><title>F015: 86 of 87 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1105.5" font-size="12" font-weight="400" fill="#f0efec">99%<tspan dx="5" font-weight="400" fill="#898781">86 of 87</tspan></text>
-<text x="24" y="1131.5" font-size="13" font-weight="600" fill="#f0efec">F020</text>
-<path d="M193,1120 H600 Q604,1120 604,1124 V1130 Q604,1134 600,1134 H193 Z" fill="#28384d"><title>F020: 1 of 80 CAFD ids dynamically calculated</title></path>
-<path d="M193,1120 H598.85 V1134 H193 Z" fill="#3987e5"><title>F020: 79 of 80 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1131.5" font-size="12" font-weight="400" fill="#f0efec">99%<tspan dx="5" font-weight="400" fill="#898781">79 of 80</tspan></text>
-<text x="24" y="1157.5" font-size="13" font-weight="600" fill="#f0efec">F045</text>
-<path d="M193,1146 H600 Q604,1146 604,1150 V1156 Q604,1160 600,1160 H193 Z" fill="#28384d"><title>F045: 4 of 56 CAFD ids dynamically calculated</title></path>
-<path d="M193,1146 H574.5714285714286 V1160 H193 Z" fill="#3987e5"><title>F045: 52 of 56 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1157.5" font-size="12" font-weight="400" fill="#f0efec">93%<tspan dx="5" font-weight="400" fill="#898781">52 of 56</tspan></text>
-<text x="24" y="1183.5" font-size="13" font-weight="600" fill="#f0efec">F056</text>
-<path d="M193,1172 H600 Q604,1172 604,1176 V1182 Q604,1186 600,1186 H193 Z" fill="#28384d"><title>F056: 7 of 64 CAFD ids dynamically calculated</title></path>
-<path d="M193,1172 H558.9375 V1186 H193 Z" fill="#3987e5"><title>F056: 57 of 64 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1183.5" font-size="12" font-weight="400" fill="#f0efec">89%<tspan dx="5" font-weight="400" fill="#898781">57 of 64</tspan></text>
-<text x="24" y="1209.5" font-size="13" font-weight="600" fill="#f0efec">F040</text>
-<path d="M193,1198 H600 Q604,1198 604,1202 V1208 Q604,1212 600,1212 H193 Z" fill="#28384d"><title>F040: 6 of 54 CAFD ids dynamically calculated</title></path>
-<path d="M193,1198 H558.2222222222222 V1212 H193 Z" fill="#3987e5"><title>F040: 48 of 54 CAFD ids with verified BMW names</title></path>
-<text x="614" y="1209.5" font-size="12" font-weight="400" fill="#f0efec">89%<tspan dx="5" font-weight="400" fill="#898781">48 of 54</tspan></text>
-<text x="24" y="1258" font-size="11.5" fill="#c3c2b7">Bars count CAFD ids per main series, not individual cars or all functions.</text>
-<text x="24" y="1274" font-size="11.5" fill="#c3c2b7">Family totals count each CAFD id once. G060, G070 and U006 list only 7-8 CAFD ids; G045 and F070 (2-4 ids) are left out.</text>
-<text x="24" y="1290" font-size="11.5" fill="#898781">Percentages: verified share. Data: definitions 2026.11.18.1.</text>
+<text x="121" y="160" font-size="12" fill="#c3c2b7">F39, F45, F46, F48, F49, F52, F54, F55, F56, F57, F60</text>
+<text x="24" y="181" font-size="13" font-weight="600" fill="#f0efec">G045</text>
+<text x="121" y="181" font-size="12" fill="#c3c2b7">G45, G48</text>
+<text x="24" y="202" font-size="13" font-weight="600" fill="#f0efec">G065</text>
+<text x="121" y="202" font-size="12" fill="#c3c2b7">G65</text>
+<text x="24" y="223" font-size="13" font-weight="600" fill="#f0efec">G070</text>
+<text x="121" y="223" font-size="12" fill="#c3c2b7">G50, G60, G61, G68, G70, G73, G90, G99</text>
+<text x="24" y="244" font-size="13" font-weight="600" fill="#f0efec">I001</text>
+<text x="121" y="244" font-size="12" fill="#c3c2b7">I01, I12, I15</text>
+<text x="24" y="265" font-size="13" font-weight="600" fill="#f0efec">I020</text>
+<text x="121" y="265" font-size="12" fill="#c3c2b7">I20</text>
+<text x="24" y="286" font-size="13" font-weight="600" fill="#f0efec">J001</text>
+<text x="121" y="286" font-size="12" fill="#c3c2b7">J01, J05</text>
+<text x="24" y="307" font-size="13" font-weight="600" fill="#f0efec">K001</text>
+<text x="121" y="307" font-size="12" fill="#c3c2b7">K18, K19, K21, K22, K23, K32, K33, K34, K35, K46, K47, K48, K49, K50, K51, K52</text>
+<text x="121" y="328" font-size="12" fill="#c3c2b7">K53, K54, K61, K63, K66, K67, K69, K80, K81, K82, K83, K84, KM3, KM9</text>
+<text x="24" y="349" font-size="13" font-weight="600" fill="#f0efec">KE01</text>
+<text x="121" y="349" font-size="12" fill="#c3c2b7">K07, K17</text>
+<text x="24" y="370" font-size="13" font-weight="600" fill="#f0efec">KS01</text>
+<text x="121" y="370" font-size="12" fill="#c3c2b7">K02, K03, K08, K09, K60</text>
+<text x="24" y="391" font-size="13" font-weight="600" fill="#f0efec">NA00</text>
+<text x="121" y="391" font-size="12" fill="#c3c2b7">NA0, ZA0</text>
+<text x="24" y="412" font-size="13" font-weight="600" fill="#f0efec">NA05</text>
+<text x="121" y="412" font-size="12" fill="#c3c2b7">NA5, NA7</text>
+<text x="24" y="433" font-size="13" font-weight="600" fill="#f0efec">NA06</text>
+<text x="121" y="433" font-size="12" fill="#c3c2b7">NA6, NA8</text>
+<text x="24" y="454" font-size="13" font-weight="600" fill="#f0efec">RR21</text>
+<text x="121" y="454" font-size="12" fill="#c3c2b7">RR21, RR22, RR25</text>
+<text x="24" y="475" font-size="13" font-weight="600" fill="#f0efec">S15A</text>
+<text x="121" y="475" font-size="12" fill="#c3c2b7">F90, F97, F98, G01, G02, G11, G12, G30, G31, G32, RR11, RR12, RR31</text>
+<text x="24" y="496" font-size="13" font-weight="600" fill="#f0efec">S15C</text>
+<text x="121" y="496" font-size="12" fill="#c3c2b7">G08, G38</text>
+<text x="24" y="517" font-size="13" font-weight="600" fill="#f0efec">S18A</text>
+<text x="121" y="517" font-size="12" fill="#c3c2b7">F40, F44, F91, F92, F93, F95, F96, G05, G06, G07, G09, G14, G15, G16, G18, G20</text>
+<text x="121" y="538" font-size="12" fill="#c3c2b7">G21, G22, G23, G26, G28, G29, G42, G80, G81, G82, G83, G87</text>
+<text x="24" y="559" font-size="13" font-weight="600" fill="#f0efec">U006</text>
+<text x="121" y="559" font-size="12" fill="#c3c2b7">F65, F66, F67, F70, F74, F78, U06, U10, U11, U12, U25</text>
+<text x="24" y="580" font-size="13" font-weight="600" fill="#f0efec">X001</text>
+<text x="121" y="580" font-size="12" fill="#c3c2b7">KA1, KA2, KA3, KA4, KA5, KR1, KR2, KR3</text>
+<text x="24" y="601" font-size="13" font-weight="600" fill="#f0efec">XS01</text>
+<text x="121" y="601" font-size="12" fill="#c3c2b7">K06, KD1, KD2, KD3</text>
+<text x="24" y="626" font-size="17" font-weight="600" fill="#f0efec">CAFD name coverage by main series</text>
+<text x="24" y="646" font-size="13" fill="#c3c2b7">These counts use CAFD/FP series codes, not the E-Sys connection targets above.</text>
+<rect x="24" y="661" width="12" height="12" rx="2" fill="#3987e5"/>
+<text x="42" y="671.5" font-size="12" fill="#c3c2b7">Verified BMW names</text>
+<rect x="184" y="661" width="12" height="12" rx="2" fill="#28384d"/>
+<text x="202" y="671.5" font-size="12" fill="#c3c2b7">Dynamically calculated by OpenLauncher</text>
+<rect x="16" y="696" width="728" height="32" rx="6" fill="#232322"/>
+<rect x="16" y="1138" width="728" height="32" rx="6" fill="#232322"/>
+<line x1="192.0" y1="693" x2="192.0" y2="1409" stroke="#383835" stroke-width="1"/>
+<text x="192.0" y="1425" font-size="11" fill="#898781" text-anchor="middle">0%</text>
+<line x1="295.0" y1="693" x2="295.0" y2="1409" stroke="#2c2c2a" stroke-width="1"/>
+<text x="295.0" y="1425" font-size="11" fill="#898781" text-anchor="middle">25%</text>
+<line x1="398.0" y1="693" x2="398.0" y2="1409" stroke="#2c2c2a" stroke-width="1"/>
+<text x="398.0" y="1425" font-size="11" fill="#898781" text-anchor="middle">50%</text>
+<line x1="501.0" y1="693" x2="501.0" y2="1409" stroke="#2c2c2a" stroke-width="1"/>
+<text x="501.0" y="1425" font-size="11" fill="#898781" text-anchor="middle">75%</text>
+<line x1="604.0" y1="693" x2="604.0" y2="1409" stroke="#2c2c2a" stroke-width="1"/>
+<text x="604.0" y="1425" font-size="11" fill="#898781" text-anchor="middle">100%</text>
+<text x="24" y="716.5" font-size="14.5" font-weight="700" fill="#f0efec">G-chassis</text>
+<text x="116" y="716.5" font-size="12.5" fill="#c3c2b7">all CAFD ids</text>
+<path d="M193,703 H600 Q604,703 604,707 V717 Q604,721 600,721 H193 Z" fill="#334760"><title>G-chassis: 23 of 143 CAFD ids dynamically calculated</title></path>
+<path d="M193,703 H537.7342657342658 V721 H193 Z" fill="#8bbcf5"><title>G-chassis: 120 of 143 CAFD ids with verified BMW names</title></path>
+<text x="614" y="716.5" font-size="13.5" font-weight="700" fill="#f0efec">84%<tspan dx="5" font-weight="400" fill="#898781">120 of 143</tspan></text>
+<text x="24" y="748.5" font-size="13" font-weight="600" fill="#f0efec">G029</text>
+<path d="M193,737 H600 Q604,737 604,741 V747 Q604,751 600,751 H193 Z" fill="#28384d"><title>G029: 1 of 58 CAFD ids dynamically calculated</title></path>
+<path d="M193,737 H596.8965517241379 V751 H193 Z" fill="#3987e5"><title>G029: 57 of 58 CAFD ids with verified BMW names</title></path>
+<text x="614" y="748.5" font-size="12" font-weight="400" fill="#f0efec">98%<tspan dx="5" font-weight="400" fill="#898781">57 of 58</tspan></text>
+<text x="24" y="774.5" font-size="13" font-weight="600" fill="#f0efec">G042</text>
+<path d="M193,763 H600 Q604,763 604,767 V773 Q604,777 600,777 H193 Z" fill="#28384d"><title>G042: 1 of 54 CAFD ids dynamically calculated</title></path>
+<path d="M193,763 H596.3703703703704 V777 H193 Z" fill="#3987e5"><title>G042: 53 of 54 CAFD ids with verified BMW names</title></path>
+<text x="614" y="774.5" font-size="12" font-weight="400" fill="#f0efec">98%<tspan dx="5" font-weight="400" fill="#898781">53 of 54</tspan></text>
+<text x="24" y="800.5" font-size="13" font-weight="600" fill="#f0efec">J029</text>
+<path d="M193,789 H600 Q604,789 604,793 V799 Q604,803 600,803 H193 Z" fill="#28384d"><title>J029: 1 of 51 CAFD ids dynamically calculated</title></path>
+<path d="M193,789 H595.921568627451 V803 H193 Z" fill="#3987e5"><title>J029: 50 of 51 CAFD ids with verified BMW names</title></path>
+<text x="614" y="800.5" font-size="12" font-weight="400" fill="#f0efec">98%<tspan dx="5" font-weight="400" fill="#898781">50 of 51</tspan></text>
+<text x="24" y="826.5" font-size="13" font-weight="600" fill="#f0efec">G015</text>
+<path d="M193,815 H600 Q604,815 604,819 V825 Q604,829 600,829 H193 Z" fill="#28384d"><title>G015: 2 of 79 CAFD ids dynamically calculated</title></path>
+<path d="M193,815 H593.5696202531645 V829 H193 Z" fill="#3987e5"><title>G015: 77 of 79 CAFD ids with verified BMW names</title></path>
+<text x="614" y="826.5" font-size="12" font-weight="400" fill="#f0efec">97%<tspan dx="5" font-weight="400" fill="#898781">77 of 79</tspan></text>
+<text x="24" y="852.5" font-size="13" font-weight="600" fill="#f0efec">G020</text>
+<path d="M193,841 H600 Q604,841 604,845 V851 Q604,855 600,855 H193 Z" fill="#28384d"><title>G020: 4 of 93 CAFD ids dynamically calculated</title></path>
+<path d="M193,841 H586.2795698924731 V855 H193 Z" fill="#3987e5"><title>G020: 89 of 93 CAFD ids with verified BMW names</title></path>
+<text x="614" y="852.5" font-size="12" font-weight="400" fill="#f0efec">96%<tspan dx="5" font-weight="400" fill="#898781">89 of 93</tspan></text>
+<text x="24" y="878.5" font-size="13" font-weight="600" fill="#f0efec">G001</text>
+<path d="M193,867 H600 Q604,867 604,871 V877 Q604,881 600,881 H193 Z" fill="#28384d"><title>G001: 5 of 94 CAFD ids dynamically calculated</title></path>
+<path d="M193,867 H582.0851063829787 V881 H193 Z" fill="#3987e5"><title>G001: 89 of 94 CAFD ids with verified BMW names</title></path>
+<text x="614" y="878.5" font-size="12" font-weight="400" fill="#f0efec">95%<tspan dx="5" font-weight="400" fill="#898781">89 of 94</tspan></text>
+<text x="24" y="904.5" font-size="13" font-weight="600" fill="#f0efec">G011</text>
+<path d="M193,893 H600 Q604,893 604,897 V903 Q604,907 600,907 H193 Z" fill="#28384d"><title>G011: 6 of 108 CAFD ids dynamically calculated</title></path>
+<path d="M193,893 H581.1111111111111 V907 H193 Z" fill="#3987e5"><title>G011: 102 of 108 CAFD ids with verified BMW names</title></path>
+<text x="614" y="904.5" font-size="12" font-weight="400" fill="#f0efec">94%<tspan dx="5" font-weight="400" fill="#898781">102 of 108</tspan></text>
+<text x="24" y="930.5" font-size="13" font-weight="600" fill="#f0efec">G030</text>
+<path d="M193,919 H600 Q604,919 604,923 V929 Q604,933 600,933 H193 Z" fill="#28384d"><title>G030: 6 of 99 CAFD ids dynamically calculated</title></path>
+<path d="M193,919 H579.030303030303 V933 H193 Z" fill="#3987e5"><title>G030: 93 of 99 CAFD ids with verified BMW names</title></path>
+<text x="614" y="930.5" font-size="12" font-weight="400" fill="#f0efec">94%<tspan dx="5" font-weight="400" fill="#898781">93 of 99</tspan></text>
+<text x="24" y="956.5" font-size="13" font-weight="600" fill="#f0efec">G038</text>
+<path d="M193,945 H600 Q604,945 604,949 V955 Q604,959 600,959 H193 Z" fill="#28384d"><title>G038: 6 of 84 CAFD ids dynamically calculated</title></path>
+<path d="M193,945 H574.5714285714286 V959 H193 Z" fill="#3987e5"><title>G038: 78 of 84 CAFD ids with verified BMW names</title></path>
+<text x="614" y="956.5" font-size="12" font-weight="400" fill="#f0efec">93%<tspan dx="5" font-weight="400" fill="#898781">78 of 84</tspan></text>
+<text x="24" y="982.5" font-size="13" font-weight="600" fill="#f0efec">G008</text>
+<path d="M193,971 H600 Q604,971 604,975 V981 Q604,985 600,985 H193 Z" fill="#28384d"><title>G008: 6 of 82 CAFD ids dynamically calculated</title></path>
+<path d="M193,971 H573.8536585365854 V985 H193 Z" fill="#3987e5"><title>G008: 76 of 82 CAFD ids with verified BMW names</title></path>
+<text x="614" y="982.5" font-size="12" font-weight="400" fill="#f0efec">93%<tspan dx="5" font-weight="400" fill="#898781">76 of 82</tspan></text>
+<text x="24" y="1008.5" font-size="13" font-weight="600" fill="#f0efec">G005</text>
+<path d="M193,997 H600 Q604,997 604,1001 V1007 Q604,1011 600,1011 H193 Z" fill="#28384d"><title>G005: 10 of 98 CAFD ids dynamically calculated</title></path>
+<path d="M193,997 H561.9591836734694 V1011 H193 Z" fill="#3987e5"><title>G005: 88 of 98 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1008.5" font-size="12" font-weight="400" fill="#f0efec">90%<tspan dx="5" font-weight="400" fill="#898781">88 of 98</tspan></text>
+<text x="24" y="1034.5" font-size="13" font-weight="600" fill="#f0efec">G007</text>
+<path d="M193,1023 H600 Q604,1023 604,1027 V1033 Q604,1037 600,1037 H193 Z" fill="#28384d"><title>G007: 11 of 92 CAFD ids dynamically calculated</title></path>
+<path d="M193,1023 H554.7391304347826 V1037 H193 Z" fill="#3987e5"><title>G007: 81 of 92 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1034.5" font-size="12" font-weight="400" fill="#f0efec">88%<tspan dx="5" font-weight="400" fill="#898781">81 of 92</tspan></text>
+<text x="24" y="1060.5" font-size="13" font-weight="600" fill="#f0efec">G060</text>
+<path d="M193,1049 H600 Q604,1049 604,1053 V1059 Q604,1063 600,1063 H193 Z" fill="#28384d"><title>G060: 3 of 7 CAFD ids dynamically calculated</title></path>
+<path d="M193,1049 H427.42857142857144 V1063 H193 Z" fill="#3987e5"><title>G060: 4 of 7 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1060.5" font-size="12" font-weight="400" fill="#f0efec">57%<tspan dx="5" font-weight="400" fill="#898781">4 of 7</tspan></text>
+<text x="24" y="1086.5" font-size="13" font-weight="600" fill="#f0efec">G070</text>
+<path d="M193,1075 H600 Q604,1075 604,1079 V1085 Q604,1089 600,1089 H193 Z" fill="#28384d"><title>G070: 4 of 7 CAFD ids dynamically calculated</title></path>
+<path d="M193,1075 H368.57142857142856 V1089 H193 Z" fill="#3987e5"><title>G070: 3 of 7 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1086.5" font-size="12" font-weight="400" fill="#f0efec">43%<tspan dx="5" font-weight="400" fill="#898781">3 of 7</tspan></text>
+<text x="24" y="1112.5" font-size="13" font-weight="600" fill="#f0efec">U006</text>
+<path d="M193,1101 H600 Q604,1101 604,1105 V1111 Q604,1115 600,1115 H193 Z" fill="#28384d"><title>U006: 5 of 8 CAFD ids dynamically calculated</title></path>
+<path d="M193,1101 H346.5 V1115 H193 Z" fill="#3987e5"><title>U006: 3 of 8 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1112.5" font-size="12" font-weight="400" fill="#f0efec">38%<tspan dx="5" font-weight="400" fill="#898781">3 of 8</tspan></text>
+<text x="24" y="1158.5" font-size="14.5" font-weight="700" fill="#f0efec">F-chassis</text>
+<text x="116" y="1158.5" font-size="12.5" fill="#c3c2b7">all CAFD ids</text>
+<path d="M193,1145 H600 Q604,1145 604,1149 V1159 Q604,1163 600,1163 H193 Z" fill="#334760"><title>F-chassis: 14 of 254 CAFD ids dynamically calculated</title></path>
+<path d="M193,1145 H581.2913385826771 V1163 H193 Z" fill="#8bbcf5"><title>F-chassis: 240 of 254 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1158.5" font-size="13.5" font-weight="700" fill="#f0efec">94%<tspan dx="5" font-weight="400" fill="#898781">240 of 254</tspan></text>
+<text x="24" y="1190.5" font-size="13" font-weight="600" fill="#f0efec">F001</text>
+<path d="M193,1179 H600 Q604,1179 604,1183 V1189 Q604,1193 600,1193 H193 Z" fill="#28384d"><title>F001: 0 of 130 CAFD ids dynamically calculated</title></path>
+<path d="M193,1179 H600.0 Q604.0,1179 604.0,1183 V1189 Q604.0,1193 600.0,1193 H193 Z" fill="#3987e5"><title>F001: 130 of 130 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1190.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">130 of 130</tspan></text>
+<text x="24" y="1216.5" font-size="13" font-weight="600" fill="#f0efec">F010</text>
+<path d="M193,1205 H600 Q604,1205 604,1209 V1215 Q604,1219 600,1219 H193 Z" fill="#28384d"><title>F010: 0 of 127 CAFD ids dynamically calculated</title></path>
+<path d="M193,1205 H600.0 Q604.0,1205 604.0,1209 V1215 Q604.0,1219 600.0,1219 H193 Z" fill="#3987e5"><title>F010: 127 of 127 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1216.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">127 of 127</tspan></text>
+<text x="24" y="1242.5" font-size="13" font-weight="600" fill="#f0efec">F025</text>
+<path d="M193,1231 H600 Q604,1231 604,1235 V1241 Q604,1245 600,1245 H193 Z" fill="#28384d"><title>F025: 0 of 87 CAFD ids dynamically calculated</title></path>
+<path d="M193,1231 H600.0 Q604.0,1231 604.0,1235 V1241 Q604.0,1245 600.0,1245 H193 Z" fill="#3987e5"><title>F025: 87 of 87 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1242.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">87 of 87</tspan></text>
+<text x="24" y="1268.5" font-size="13" font-weight="600" fill="#f0efec">F030</text>
+<path d="M193,1257 H600 Q604,1257 604,1261 V1267 Q604,1271 600,1271 H193 Z" fill="#28384d"><title>F030: 0 of 94 CAFD ids dynamically calculated</title></path>
+<path d="M193,1257 H600.0 Q604.0,1257 604.0,1261 V1267 Q604.0,1271 600.0,1271 H193 Z" fill="#3987e5"><title>F030: 94 of 94 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1268.5" font-size="12" font-weight="400" fill="#f0efec">100%<tspan dx="5" font-weight="400" fill="#898781">94 of 94</tspan></text>
+<text x="24" y="1294.5" font-size="13" font-weight="600" fill="#f0efec">F015</text>
+<path d="M193,1283 H600 Q604,1283 604,1287 V1293 Q604,1297 600,1297 H193 Z" fill="#28384d"><title>F015: 1 of 87 CAFD ids dynamically calculated</title></path>
+<path d="M193,1283 H599.264367816092 V1297 H193 Z" fill="#3987e5"><title>F015: 86 of 87 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1294.5" font-size="12" font-weight="400" fill="#f0efec">99%<tspan dx="5" font-weight="400" fill="#898781">86 of 87</tspan></text>
+<text x="24" y="1320.5" font-size="13" font-weight="600" fill="#f0efec">F020</text>
+<path d="M193,1309 H600 Q604,1309 604,1313 V1319 Q604,1323 600,1323 H193 Z" fill="#28384d"><title>F020: 1 of 80 CAFD ids dynamically calculated</title></path>
+<path d="M193,1309 H598.85 V1323 H193 Z" fill="#3987e5"><title>F020: 79 of 80 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1320.5" font-size="12" font-weight="400" fill="#f0efec">99%<tspan dx="5" font-weight="400" fill="#898781">79 of 80</tspan></text>
+<text x="24" y="1346.5" font-size="13" font-weight="600" fill="#f0efec">F045</text>
+<path d="M193,1335 H600 Q604,1335 604,1339 V1345 Q604,1349 600,1349 H193 Z" fill="#28384d"><title>F045: 4 of 56 CAFD ids dynamically calculated</title></path>
+<path d="M193,1335 H574.5714285714286 V1349 H193 Z" fill="#3987e5"><title>F045: 52 of 56 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1346.5" font-size="12" font-weight="400" fill="#f0efec">93%<tspan dx="5" font-weight="400" fill="#898781">52 of 56</tspan></text>
+<text x="24" y="1372.5" font-size="13" font-weight="600" fill="#f0efec">F056</text>
+<path d="M193,1361 H600 Q604,1361 604,1365 V1371 Q604,1375 600,1375 H193 Z" fill="#28384d"><title>F056: 7 of 64 CAFD ids dynamically calculated</title></path>
+<path d="M193,1361 H558.9375 V1375 H193 Z" fill="#3987e5"><title>F056: 57 of 64 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1372.5" font-size="12" font-weight="400" fill="#f0efec">89%<tspan dx="5" font-weight="400" fill="#898781">57 of 64</tspan></text>
+<text x="24" y="1398.5" font-size="13" font-weight="600" fill="#f0efec">F040</text>
+<path d="M193,1387 H600 Q604,1387 604,1391 V1397 Q604,1401 600,1401 H193 Z" fill="#28384d"><title>F040: 6 of 54 CAFD ids dynamically calculated</title></path>
+<path d="M193,1387 H558.2222222222222 V1401 H193 Z" fill="#3987e5"><title>F040: 48 of 54 CAFD ids with verified BMW names</title></path>
+<text x="614" y="1398.5" font-size="12" font-weight="400" fill="#f0efec">89%<tspan dx="5" font-weight="400" fill="#898781">48 of 54</tspan></text>
+<text x="24" y="1447" font-size="11.5" fill="#c3c2b7">Bars count CAFD ids per main series, not individual cars or all functions.</text>
+<text x="24" y="1463" font-size="11.5" fill="#c3c2b7">Family totals count each CAFD id once. G060, G070 and U006 list only 7-8 CAFD ids; G045 and F070 (2-4 ids) are left out.</text>
+<text x="24" y="1479" font-size="11.5" fill="#898781">Percentages: verified share. Data: definitions 2026.11.18.1.</text>
 </svg>

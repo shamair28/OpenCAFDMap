@@ -12,7 +12,7 @@ from esys_targets import TARGET_CHASSIS, target_label  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "images")
 DATA = "definitions 2026.11.18.1"
-# (family, ids with BMW names, unique CAFD ids, [(definition series, ids with names, CAFD ids), ...])
+# (family, ids with BMW names, unique CAFD ids, [(main series, ids with names, CAFD ids), ...])
 GROUPS = [
     ("G-chassis", 120, 143, [
         ("G029", 57, 58),
@@ -61,7 +61,7 @@ SUM_H, SUM_BAR = 34, 18
 GAP = 18               # space before each family
 TARGET_ROWS = []
 for target, chassis in TARGET_CHASSIS.items():
-    codes = chassis.split()
+    codes = list(chassis)
     TARGET_ROWS.extend((target if i == 0 else "", ", ".join(codes[i:i + 16]))
                        for i in range(0, len(codes), 16))
 COVERAGE_Y = 80 + 21 * len(TARGET_ROWS)
@@ -97,7 +97,7 @@ def svg(t):
     c = THEMES[t]
     items, bottom = layout()
     H = bottom + 94
-    targets = "; ".join(f"{target}: {', '.join(codes.split())}" for target, codes in TARGET_CHASSIS.items())
+    targets = "; ".join(f"{target}: {', '.join(codes)}" for target, codes in TARGET_CHASSIS.items())
     desc = "; ".join(f"{fam}: {n} of {tot} CAFD ids verified, the rest dynamically calculated ("
                      + ", ".join(f"{s} {rn} of {rt}" for s, rn, rt in rows) + ")"
                      for fam, n, tot, rows in GROUPS)
@@ -105,7 +105,7 @@ def svg(t):
          f'font-family="{FONT}" role="img" aria-labelledby="t d">',
          '<title id="t">E-Sys connection targets and CAFD name coverage</title>',
          f'<desc id="d">E-Sys connection targets by chassis: {escape(targets)}. Separate CAFD ID counts by '
-         f'definition series, not E-Sys target: {escape(desc)}. Counts do not guarantee individual ECU coverage.</desc>',
+         f'main series, not E-Sys target: {escape(desc)}. Counts do not guarantee individual ECU coverage.</desc>',
          f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="10" fill="{c["surface"]}" stroke="{c["border"]}"/>',
          f'<text x="{PAD}" y="34" font-size="17" font-weight="600" fill="{c["ink"]}">E-Sys connection targets</text>',
          f'<text x="{PAD}" y="55" font-size="13" fill="{c["ink2"]}">Target code (left) and vehicle chassis codes (right)</text>']
@@ -116,7 +116,7 @@ def svg(t):
                      f'fill="{c["ink"]}">{target_label(target)}</text>')
         o.append(f'<text x="{PAD + 97}" y="{y}" font-size="12" fill="{c["ink2"]}">{escape(chassis)}</text>')
     o.append(f'<text x="{PAD}" y="{COVERAGE_Y}" font-size="17" font-weight="600" fill="{c["ink"]}">'
-             f'CAFD name coverage by definition series</text>')
+             f'CAFD name coverage by main series</text>')
     o.append(f'<text x="{PAD}" y="{COVERAGE_Y + 20}" font-size="13" fill="{c["ink2"]}">'
              f'These counts use CAFD/FP series codes, not the E-Sys connection targets above.</text>')
     # legend
