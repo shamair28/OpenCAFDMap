@@ -190,10 +190,15 @@
       var p = line.split("\t");
       if (p[0] === "G" && p[2] === "*") { if (!fallback.hasOwnProperty(p[1])) fallback[p[1]] = p[7]; continue; }
       var key = p[1] + "|" + p[2];
-      var g = groups[key] || (groups[key] = { G: null, F: {}, V: {} });
+      var g = groups[key] || (groups[key] = { G: null, F: {}, V: {}, W: {}, X: {} });
       if (p[0] === "G") g.G = p[7];
       else if (p[0] === "F") g.F[p[3] + "|" + p[4] + "|" + p[5]] = p[7];
       else if (p[0] === "V") g.V[p[3] + "|" + p[4] + "|" + p[5] + "|" + p[6]] = p[7];
+      else if (p[0] === "W" || p[0] === "X") {     // bmw/: a name for only these CAFD versions (see pickName)
+        var wk = p[3] + "|" + p[4] + "|" + p[5] + (p[0] === "X" ? "|" + p[6] : "");
+        var wm = g[p[0]][wk] || (g[p[0]][wk] = {});
+        wm[p[7]] = String(p[8] || "").split(",");
+      }
     }
     br.close();
   }
@@ -222,6 +227,8 @@
             for (var fk2 in ug.F) {
               var pk = ga + "|" + fk2;
               (idx[pk] || (idx[pk] = [])).push({ n: ug.F[fk2], v: byF[fk2] || {} });
+              // named differently by version: every name goes in, so the field never agrees
+              for (var wn in (ug.W[fk2] || {})) if (wn !== ug.F[fk2]) idx[pk].push({ n: wn, v: byF[fk2] || {} });
             }
           }
           return idx;
@@ -266,6 +273,42 @@
       if (name === null) { name = cand[i].n; vals = cand[i].v; }
     }
     return name === null ? null : { n: name, v: vals };
+  }
+
+  // BMW's own name for CAFD version ver of a field that versions with the same layout name differently
+  // (bmw/ W / X rows; same rule as ocm/untrimmed.py pick): a packaged version gets its own name, any other the
+  // nearest packaged version's (the older one on a tie), unproven. -> {n, proven, near}
+  // = untrimmed.versions_note
+  function versionsNote(near) {
+    return "BMW names this field differently in other versions with the same layout; this name is from "
+      + (near ? near + ", the nearest packaged version" : "another version") + ": unverified";
+  }
+  function vKey(v) {
+    var a = String(v).split("_");
+    return parseInt(a[0], 10) * 1000000 + parseInt(a[1], 10) * 1000 + parseInt(a[2], 10);
+  }
+  function pickName(choices, def, ver) {
+    if (!choices) return { n: def, proven: true, near: null };
+    var names = [], any = false;
+    for (var n0 in choices) names.push(n0);
+    names.sort();
+    for (var i = 0; i < names.length; i++) {
+      var vs = choices[names[i]];
+      if (vs.length && vs[0]) any = true;
+      if (vs.indexOf(ver) >= 0) return { n: names[i], proven: true, near: null };
+    }
+    if ((def && !choices.hasOwnProperty(def)) || !any) return { n: def, proven: false, near: null };
+    var k = vKey(ver), best = null;
+    for (var j = 0; j < names.length; j++) {
+      var list = choices[names[j]];
+      for (var q = 0; q < list.length; q++) {
+        if (!list[q]) continue;
+        var c = [Math.abs(vKey(list[q]) - k), vKey(list[q]) > k ? 1 : 0, list[q], names[j]];
+        if (!best || c[0] < best[0] || (c[0] === best[0] && (c[1] < best[1] || (c[1] === best[1]
+            && (c[2] < best[2] || (c[2] === best[2] && c[3] < best[3])))))) best = c;
+      }
+    }
+    return { n: best[3], proven: false, near: best[2] };
   }
 
   // Does the packaged group g name a value for every code in hexes ({HEX: true})? Same rules as
@@ -403,6 +446,7 @@
     var mainVer = ident ? padHex(ident.getMainVersion(), 3) : "000";
     var subVer = ident ? padHex(ident.getSubVersion(), 3) : "000";
     var patchVer = ident ? padHex(ident.getPatchVersion(), 3) : "000";
+    var cafVer = mainVer + "_" + subVer + "_" + patchVer;
 
     var xmlFile = findXmlDefFile(cafId, mainVer, subVer, patchVer);
     var xmlStamp = xmlFile ? xmlFile.lastModified() : -1;
@@ -534,8 +578,14 @@
             fn.setComment(oc ? oc + " | " + note : note);
           };
           if (uG && uG.F[uKey] && isPlaceholder(fn.getName())) {
-            if (namesValues(uG, uKey, fnHexes, false)) fn.setName(uG.F[uKey]);
-            else { fn.setName(uG.F[uKey] + POS_MARK); addNote(VALUES_NOTE); }
+            var vPick = pickName(uG.W[uKey], uG.F[uKey], cafVer);
+            var vOk = namesValues(uG, uKey, fnHexes, false);
+            if (vOk && vPick.proven) fn.setName(vPick.n);
+            else {
+              fn.setName(vPick.n + POS_MARK);
+              if (!vOk) addNote(VALUES_NOTE);
+              if (!vPick.proven) addNote(versionsNote(vPick.near));
+            }
             untrimmedHits++;
           } else if (tG && !(uG && uG.F[uKey]) && isPlaceholder(fn.getName())) {
             // a layout realign decided (ocm/untrimmed.py): its name for this field, or none
@@ -595,6 +645,7 @@
 
               var finalLabel = customLabel ? customLabel : defaultWertLabel;
               var uVal = (vG && cpHex) ? vG.V[uKey + "|" + cpHex] : null;
+              if (vG && cpHex && vG.X && vG.X[uKey + "|" + cpHex]) uVal = pickName(vG.X[uKey + "|" + cpHex], uVal, cafVer).n;
               if (!uVal && posMatch && cpHex) uVal = posMatch.v[String(cpHex).toUpperCase()] || null;
               if (uVal && isPlaceholder(finalLabel)) {
                 var hintAt = finalLabel.indexOf("[");

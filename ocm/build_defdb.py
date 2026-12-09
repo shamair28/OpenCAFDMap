@@ -636,7 +636,9 @@ def apply_untrimmed(con, folder):
     - bmw\<id>.tsv.gz: BMW's own names (psdzdata that still carried them). Every datagroup whose layout hash matches
       gets them (group names also by address as a fallback). Beats contributed definitions, cheat sheets and
       placeholders; my_names.tsv and names\*.tsv still win. A function with value codes that layout doesn't name
-      (a reserved bit reused) keeps the name but marked unverified (VALUES_NOTE).
+      (a reserved bit reused) keeps the name but marked unverified (VALUES_NOTE). Where BMW named a field differently
+      in versions with the same layout (W / X rows), each version gets its own name, and a version not packaged the
+      nearest packaged version's, marked unverified (apply_untrimmed_versions).
     - transferred\<id>.tsv.gz: names from E-Sys Plus's reference CAFDs, realigned onto the layouts they were made
       for (untrimmed.realign). Matched by field (apply_transferred, untrimmed.transfer_match), only for functions
       that are still placeholders or carry an unverified name, always marked unverified (TRANSFER_NOTE).
@@ -661,7 +663,7 @@ def apply_untrimmed(con, folder):
     """)
     present = {r[0] for r in con.execute("SELECT DISTINCT cafd_id FROM cafd")}
     ids = sorted({os.path.basename(p)[:8].upper() for p in files + tfiles} & present)
-    fidx, tidx = {}, {}
+    fidx, tidx, vidx = {}, {}, {}
     for cid in ids:
         for t, d in ((0, gdir), (1, tdir)):
             groups, fallback = U.load(cid, d)
@@ -671,6 +673,7 @@ def apply_untrimmed(con, folder):
                 tidx[cid] = groups                      # applied in Python (apply_transferred)
                 continue
             fidx[cid] = U.field_index(groups)           # the field fallback borrows BMW's own names only
+            vidx[cid] = {key: g for key, g in groups.items() if g["W"] or g["X"]}
             con.executemany("INSERT INTO u_f VALUES(?,?,?,?,?,?,?,?)",
                             [(cid, a, h, *k, n, t) for (a, h), g in groups.items() for k, n in g["F"].items()])
             con.executemany("INSERT INTO u_v VALUES(?,?,?,?,?,?,?,?,?)",
@@ -724,6 +727,7 @@ def apply_untrimmed(con, folder):
            AND u.t = 0;
     """.replace("@KEEP@", KEEP_COMMENT).replace("@MARK@", sql_text(U.UNVERIFIED)).replace("@VALUES_NOTE@", sql_text(U.VALUES_NOTE))
        .replace("@TRANSFER_NOTE@", sql_text(U.TRANSFER_NOTE)))
+    nv = apply_untrimmed_versions(con, vidx)
     apply_transferred(con, tidx)
     apply_untrimmed_fields(con, fidx)
     mark = sql_text(U.UNVERIFIED)
@@ -737,8 +741,52 @@ def apply_untrimmed(con, folder):
     print(f"  BMW untrimmed names ({len(ids)} CAFD ids): {n[0]} groups, {n[1]} functions"
           + (f" ({nm} marked{U.UNVERIFIED}: value codes that layout doesn't name)" if nm else "")
           + f", {n[2]} values named"
+          + (f"; named by CAFD version: {nv[0]} functions ({nv[1]} from the nearest packaged version, marked)"
+             if nv[0] else "")
           + (f"; by field position (marked{U.POS_MARK}): {p[0]} functions, {p[1]} values" if any(p) else "")
           + (f"; transferred by E-Sys Plus (marked{U.UNVERIFIED}): {tr[0]} functions, {tr[1]} values" if any(tr) else ""))
+
+
+def apply_untrimmed_versions(con, vidx):
+    r"""BMW's own names for fields that versions with the same layout name differently (bmw\ W / X rows,
+    untrimmed.pick): the layout match gave every version the F / V name; here a packaged version gets its own name,
+    and any other version the nearest packaged version's, marked unverified with VERSIONS_NOTE.
+    -> (functions renamed or marked, of those from the nearest version)"""
+    import untrimmed as U
+    fupd, vupd, near_n = [], [], 0
+    for cid, groups in vidx.items():
+        if not groups:
+            continue
+        rows = con.execute(
+            "SELECT f.pk, f.address, h.hash, f.start, f.end, f.mask, f.name, f.comment, "
+            "CASE WHEN c.version GLOB '[0-9][0-9][0-9]_[0-9][0-9][0-9]_[0-9][0-9][0-9]' THEN c.version "
+            "ELSE printf('%03d_%03d_%03d', c.main, c.sub, c.patch) END FROM func f JOIN cafd c ON c.pk=f.cafd_pk "
+            "JOIN dg_hash h ON h.dg_pk=f.dg_pk WHERE c.cafd_id=? AND f.name_source='untrimmed'", (cid,)).fetchall()
+        for fpk, addr, h, st, en, mk, name, cmt, ver in rows:
+            g = groups.get((addr, h))
+            k = (st, en, U.norm_mask(mk))
+            if g is None or not (g["W"].get(k) or any(x[:3] == k for x in g["X"])):
+                continue
+            if g["W"].get(k):
+                n, proven, near = U.pick(g["W"][k], g["F"].get(k), ver)
+                marked = (name or "").endswith(U.UNVERIFIED.strip())
+                if not proven:
+                    near_n += 1
+                    note = U.versions_note(near)
+                    fupd.append((U.mark(n), " | ".join(x for x in (cmt, note) if x), fpk))
+                elif n != U.unmark(name):
+                    fupd.append((U.mark(n) if marked else n, cmt, fpk))
+            for vpk, vi, hx, label in con.execute(
+                    "SELECT pk, idx, upper(hex), label FROM val WHERE func_pk=? AND label_source='untrimmed'", (fpk,)):
+                kv = k + (hx,)
+                if not g["X"].get(kv):
+                    continue
+                vn, _p, _n = U.pick(g["X"][kv], g["V"].get(kv), ver)
+                hint = label[label.index("["):] if label and "[" in label else ""
+                vupd.append((f"wert_{vi + 1:02d} {vn}" + (f" {hint}" if hint else ""), vpk))
+    con.executemany("UPDATE func SET name=?, comment=? WHERE pk=?", fupd)
+    con.executemany("UPDATE val SET label=? WHERE pk=?", vupd)
+    return len(fupd), near_n
 
 
 def strip_unverified_note(comment):

@@ -46,7 +46,7 @@ Written by `ocm\untrimmed.py`, one file per CAFD id in each folder:
 
 | Folder | What it holds | How it's shown |
 |---|---|---|
-| `untrimmed\bmw\<CAFD id>.tsv.gz` | BMW's own names, read from psdzdata old enough to still carry them (PSdZData 54.1 and older) | as they are |
+| `untrimmed\bmw\<CAFD id>.tsv.gz` | BMW's own names, read from psdzdata old enough to still carry them (PSdZData 54.1 and older), with the CAFD versions they were read from where `pack-caf` knew them | as they are, except a field BMW named differently between versions (below) |
 | `untrimmed\<CAFD id>.tsv.gz` | the pack for OpenLauncher v2 and v3.0.0, which only read this folder: `bmw\` plus the realigned names below, BMW's own winning (`untrimmed.py compat`, rewritten after every pack, realign and vet) | as they are by v2 / v3.0.0 (they can't mark names); not read by newer launchers |
 | `untrimmed\transferred\raw\` | what E-Sys Plus showed for newer, trimmed CAFD versions (E-Sys 3.35.3 dumps), with the reference it used | never: input for `realign` |
 | `untrimmed\transferred\raw\byindex\` | E-Sys Plus's references read directly by function index for every CAFD version (Inspelning's E-Sys Plus 3.8.1 dumps, [discussion #9](https://github.com/shamair28/OpenCAFDMap/discussions/9)): rows `kind address reference function_index value_hex name`, kinds H (group), N (function), P (value), A (a value the reference has no name for) | never: input for `realign` |
@@ -55,6 +55,7 @@ Written by `ocm\untrimmed.py`, one file per CAFD id in each folder:
 
 Each row is `kind address layout_hash start end mask value_hex name`:
 - **kind** is G (group), F (function), V (value), R (a function's coding-rule print, in `name`) or S (the E-Sys Plus reference a raw layout came from, in `name`).
+- `bmw\` only, with the CAFD versions in a 9th column (`001_000_001,001_000_002`): D (the versions `pack-caf` read that layout from), W and X (a function or value name for exactly those versions).
 - **layout_hash** identifies the datagroup's exact function layout. A G row with `*` gives that address's group name for any layout.
 
 **Why E-Sys Plus's names need realigning.** BMW trimmed every name from PSdZData 54.2 on. E-Sys Plus shows names for
@@ -95,6 +96,19 @@ version has a layout that isn't packaged (for example one field split in two), e
 borrow BMW's own name from a packaged layout with exactly the same address, start, end and mask. All such layouts
 must agree on the name, and none may name a value code the function doesn't have. Borrowed names end in ` (?)`
 as well.
+
+**Names that changed between versions with the same layout.** A layout says where every field is, not what BMW
+called it: BMW sometimes renamed or reused a field without moving it. `pack-caf` takes each CAFD's version from its
+file name (`cafd_<id>.caf.<version>.xml` or `<id>_<version>.xml`). Where the versions it reads name a field
+differently, every name is kept with its versions (W / X rows), and the F / V row keeps one of them (the newest
+version's) for launchers that don't read W / X:
+- a packaged version gets its own name, unmarked;
+- any other version with that layout gets the name of the nearest packaged version (the older one on a tie),
+  marked ` (?)`;
+- such a field never lends its name to other layouts by field.
+
+Names packed before versions were kept have none: a later pack that names such a field differently adds its own
+versions, and every other version keeps the old name, marked ` (?)`.
 
 **` (?)` everywhere means: not proven for this CAFD version, check before coding.** Besides transferred and
 borrowed untrimmed names, it marks names from `names\*.tsv`, cheat sheets and contributed definitions on versions

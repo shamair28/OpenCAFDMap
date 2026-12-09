@@ -116,23 +116,32 @@ DEF_NAME = re.compile(r"^CAFD_([0-9A-F]{8})(?:_(\d{3})_(\d{3})_(\d{3}))?\.xml$",
 
 def check_untrimmed(path, errors, warnings):
     r"""definitions\untrimmed\[transferred\[rejected\]]<CAFD id>.tsv.gz (ocm\untrimmed.py):
-    kind address layout_hash start end mask value_hex name [reason: rejected\ only]."""
+    kind address layout_hash start end mask value_hex name [reason: rejected\ only | versions: D/W/X, bmw\ only]."""
     import gzip
     rel = relpath(path)
     if not re.fullmatch(r"[0-9A-F]{8}\.tsv\.gz", os.path.basename(path)):
         errors.append(f"{rel}: name it <8 upper-case hex CAFD id>.tsv.gz")
         return 0
     n = 0
+    versioned = os.path.basename(os.path.dirname(path)) == "bmw"   # D/W/X rows: BMW's own names by CAFD version
+    kinds = ("G", "F", "V", "R", "S") + (("D", "W", "X") if versioned else ())
     try:
         for ln, line in enumerate(gzip.open(path, "rt", encoding="utf-8"), 1):
             if line.startswith("#") or not line.strip():
                 continue
             n += 1
-            f = (line.rstrip("\r\n").split("\t") + [""] * 8)[:8]
-            kind, addr, h, st, en, mask, vhex, name = f
+            f = (line.rstrip("\r\n").split("\t") + [""] * 9)[:9]
+            kind, addr, h, st, en, mask, vhex, name, vers = f
             where = f"{rel}:{ln}"
-            if kind not in ("G", "F", "V", "R", "S") or not ADDR.match(addr) or not name:
-                errors.append(f"{where}: expected G/F/V/R/S, a 4-hex address and a name")
+            if kind in ("D", "W", "X") and kind in kinds and (
+                    not vers or not all(re.fullmatch(r"\d{3}_\d{3}_\d{3}", v) for v in vers.split(","))):
+                errors.append(f"{where}: a {kind} row ends in the CAFD versions it holds for (008_010_045,008_010_220)")
+            elif kind == "D" and kind in kinds:
+                if not ADDR.match(addr) or not re.fullmatch(r"[0-9a-f]{16}", h) or name:
+                    errors.append(f"{where}: a D row has a 4-hex address, a layout hash and no name")
+                continue
+            elif kind not in kinds or not ADDR.match(addr) or not name:
+                errors.append(f"{where}: expected {'/'.join(kinds)}, a 4-hex address and a name")
             elif kind == "R" and not re.fullmatch(r"[0-9a-f]{12}", name):
                 errors.append(f"{where}: an R row's name is a 12-digit rule print (ocm\\untrimmed.py rule_print)")
             elif kind == "S" and not re.fullmatch(r"\d{3}_\d{3}_\d{3}", name):
@@ -145,7 +154,7 @@ def check_untrimmed(path, errors, warnings):
                 errors.append(f"{where}: layout hash must be 16 lower-case hex digits (see ocm\\untrimmed.py)")
             elif kind != "G" and (not st.isdigit() or not en.isdigit() or not MASK.match(mask)):
                 errors.append(f"{where}: start/end must be byte numbers and mask like 00000001b")
-            elif kind == "V" and not HEXV.match(vhex):
+            elif kind in ("V", "X") and not HEXV.match(vhex):
                 errors.append(f"{where}: value_hex must be upper-case hex bytes")
             if VIN.search(name):
                 errors.append(f"{where}: contains something that looks like a VIN: remove it")
