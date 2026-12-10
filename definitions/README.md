@@ -70,8 +70,9 @@ names sat on the wrong field.
 hold every version, e.g. `workspace\cafd_defs_G020.sqlite`):
 1. Rebuild each reference's names by position from the dumps of every version that used it.
 2. Find the version whose layout the reference was made for: function by function, it has every value code E-Sys
-   Plus named for that position and none it couldn't name. (A group with a single layout in every version and no
-   value names needs no such evidence: there, position and field are the same thing.)
+   Plus named for that position and none it couldn't name. A function E-Sys Plus names no value of says nothing
+   either way. (A group with a single layout in every version and no value names needs no such evidence: there,
+   position and field are the same thing.)
 3. Decide every version's layout in the DBs, field by field: a function gets the reference's name for the same
    address, start, end and mask when every value code has a value name there. An on/off flag or reserved bit (two
    value codes or fewer) also needs the reference's coding rules, and the fields around it, up to the nearest
@@ -80,9 +81,10 @@ hold every version, e.g. `workspace\cafd_defs_G020.sqlite`):
 4. Store the names per layout. A version that isn't in the DBs (a newer psdzdata) borrows only multi-value fields,
    by field.
 
-Checked against BMW's own names where both exist (before `vet`), 25,640 of 25,769 agree; the 129 others include
-BMW's own renames between versions (`*_FUNC` / `*_TYPE`). Groups whose reference layout isn't in the DBs get no
-transferred names at all.
+Checked against BMW's own names where both exist (before `vet`), 56,666 of 56,857 agree (99.66%); the 191 others
+are mostly BMW's own renames between versions (`*_FUNC` / `*_TYPE`, `FZG_CHECK_*` / `CBS_*_FZG_CHECK_DEPEND`).
+Groups whose reference layout isn't in the DBs get no transferred names at all; `realign` lists references that
+miss step 2 only narrowly (a best fit of 0.80 to 0.95) so their input can be looked at.
 
 Transferred names stay marked ` (?)`: they are E-Sys Plus's names, placed by this matching, not BMW's own names for
 your version. **What gets rejected** (`python ocm\untrimmed.py vet`, run after every realign or pack): a name BMW's
