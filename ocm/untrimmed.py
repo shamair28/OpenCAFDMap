@@ -470,7 +470,12 @@ def realign_cid(cid, layouts):
             for i, vs in x["P"].items():
                 vals[i].update(vs)
             for i, vs in x["A"].items():
-                absent[i] |= vs
+                # a code E-Sys Plus shows without a name only says the reference lacks it when the reference names
+                # some value of that function; a function with no value names at all (E-Sys Plus shows '.' for
+                # every value) says nothing, like the raw dumps below. Counting it made whole references miss
+                # REF_FIT and drop every name (00002660 group 3000: 0.81 -> 0.97, ALPINA_ENABLE).
+                if x["P"].get(i):
+                    absent[i] |= vs
         for h, e in items:
             if e["G"]:
                 gname[e["G"]] += 1
@@ -504,7 +509,11 @@ def realign_cid(cid, layouts):
         if best:
             best = (best[0][0], best[1])
         if not best or best[0] < REF_FIT:
-            n["groups whose reference layout isn't in the definition DBs"] += 1
+            if best and best[0] >= 0.8:                  # a near miss: worth a look, not a missing layout
+                n["groups dropped just under REF_FIT (best fit 0.80-0.95)"] += 1
+                print(f"  {cid} {a} reference {ref}: best fit {best[0]:.3f} < {REF_FIT}, dropped", file=sys.stderr)
+            else:
+                n["groups whose reference layout isn't in the definition DBs"] += 1
             continue
         refs[a].append((best[1], ref, {k: (next(iter(names[i])), {x: vals[i][x] for x in cs}, ps, i)
                                        for i, (k, cs, ps) in enumerate(layouts[a][best[1]])
