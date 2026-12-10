@@ -32,6 +32,7 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
+import versions  # noqa: E402
 from rules import FIXED, context_from_fp, crit_refs, readable, simplified  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,10 +59,29 @@ CREATE TABLE val(
   is_default INT, rule_id INT, label TEXT, label_source TEXT, used INT);
 CREATE TABLE crit(val INT PRIMARY KEY, cat INT, fa_codes TEXT, selector TEXT, label TEXT, short TEXT, source TEXT);
 CREATE TABLE ecu_cafd(ecu TEXT, cafd_id TEXT, source TEXT, PRIMARY KEY(ecu, cafd_id));
+-- ver_min / ver_max: the CAFD versions a row applies to (versions.key(), NULL = open end); both NULL = every version
 CREATE TABLE name_override(
   cafd_id TEXT NOT NULL, address TEXT NOT NULL, start INT, end INT, mask TEXT, value_hex TEXT,
-  name TEXT NOT NULL, comment TEXT, source TEXT NOT NULL);
+  name TEXT NOT NULL, comment TEXT, source TEXT NOT NULL, ver_min INT, ver_max INT);
 """
+OVERRIDE_INSERT = "INSERT INTO name_override VALUES(?,?,?,?,?,?,?,?,?,?,?)"
+
+
+def ensure_override_columns(con):
+    """A DB built before version-scoped names has a name_override table without ver_min / ver_max: add them."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(name_override)")}
+    for c in ("ver_min", "ver_max"):
+        if c not in cols:
+            con.execute(f"ALTER TABLE name_override ADD COLUMN {c} INT")
+
+
+def with_versions(row, spec, where=""):
+    """One 9-field name row -> 11-field rows, one per range in spec (versions.ranges); bad spec -> no rows."""
+    try:
+        return [tuple(row) + r for r in versions.ranges(spec)]
+    except ValueError as e:
+        print(f"  {where}: versions: {e} (row skipped)", file=sys.stderr)
+        return []
 
 INDEXES = """
 CREATE INDEX ix_cafd_id ON cafd(cafd_id);
@@ -399,28 +419,36 @@ def refresh_ecus(con, a):
           f"/{con.execute('SELECT count(DISTINCT cafd_id) FROM cafd').fetchone()[0]} CAFD ids")
 
 
-def load_user_names(path, source="community"):
-    """names TSV: cafd_id address start end mask value_hex name comment
-    (start/end/mask empty -> group name; value_hex empty -> function name)."""
+def load_user_names(path, source="community", scoped=False):
+    """names TSV: cafd_id address start end mask value_hex name comment [versions]
+    (start/end/mask empty -> group name; value_hex empty -> function name). The versions column (ocm\\versions.py)
+    is read only from version-scoped files (names\\versioned\\*.tsv, scoped=True), where it's required; rows are
+    (... source, ver_min, ver_max)."""
     rows = []
     if not path or not os.path.exists(path):
         return rows
     for ln, line in enumerate(open(path, encoding="utf-8"), 1):
         if line.startswith("#") or not line.strip():
             continue
-        f = [x.strip() for x in (line.rstrip("\r\n").split("\t") + [""] * 8)[:8]]
+        f = [x.strip() for x in (line.rstrip("\r\n").split("\t") + [""] * 9)[:9]]
         if f[0].lower() in ("cafd_id", "cafd"):
             continue
-        cid, addr, start, end, mask, vhex, name, comment = f
+        cid, addr, start, end, mask, vhex, name, comment, vers = f
+        where = f"{os.path.basename(path)}:{ln}"
         if not (cid and addr and (name or comment)):
-            print(f"  {os.path.basename(path)}:{ln}: need cafd_id, address and a name or comment", file=sys.stderr)
+            print(f"  {where}: need cafd_id, address and a name or comment", file=sys.stderr)
             continue
         if not name and (vhex or not start):
-            print(f"  {os.path.basename(path)}:{ln}: comment-only rows must be function rows", file=sys.stderr)
+            print(f"  {where}: comment-only rows must be function rows", file=sys.stderr)
             continue
-        rows.append((cid.upper().zfill(8), addr.upper(), int(start) if start else None,
-                     int(end) if end else (int(start) if start else None), mask or None,
-                     vhex.upper() or None, name, comment or None, source))
+        if scoped and not vers:
+            print(f"  {where}: version-scoped file without versions (row skipped; every-version names go in "
+                  "names\\*.tsv)", file=sys.stderr)
+            continue
+        rows += with_versions((cid.upper().zfill(8), addr.upper(), int(start) if start else None,
+                               int(end) if end else (int(start) if start else None), mask or None,
+                               vhex.upper() or None, name, comment or None, source),
+                              vers if scoped else "", where)
     return rows
 
 
@@ -485,6 +513,7 @@ def relabel(con, crits, series, context=None, cache=None):
     apply_overrides(con)
     apply_untrimmed(con, UNTRIMMED_DIR)
     native_names(con, cache)
+    protect_system(con)
 
 
 PRIO = ("CASE o.source WHEN 'local' THEN 0 WHEN 'community' THEN 1 WHEN 'contributed' THEN 2 "
@@ -504,15 +533,27 @@ def norm_mask(m):
 
 def load_definition_xmls(paths):
     """Names from contributed CafdDefinition XMLs (definitions\\**\\*.xml): group, function and value
-    names keyed version-independently like the names files. Placeholders and derived labels
+    names keyed like the names files: for every version, or for the CAFD versions in versions="..." on
+    <CafdDefinition> (ocm\\versions.py). Placeholders and derived labels
     (Group_3000, PfFesMaster_9_9_255, 'wert_02 [SA5AC]') are skipped; 'wert_02 aktiv [SA5AC]' -> 'aktiv'."""
-    rows = []
+    out = []
     for p in paths:
         try:
             root = ET.parse(p).getroot()
         except ET.ParseError as e:
             print(f"  skip {p}: {e}", file=sys.stderr)
             continue
+        try:
+            scope = versions.ranges(root.get("versions") or "")
+        except ValueError as e:
+            print(f"  skip {p}: versions: {e}", file=sys.stderr)
+            continue
+        own = [root.get(k) for k in ("mainVersion", "subVersion", "patchVersion")]
+        if not root.get("versions") and all(x and x.isdigit() for x in own):
+            # made from one CAFD version: still applies to every version, but counts as verified only on its own
+            # (a scoped row of the same name wins there, see mark_unverified)
+            scope = scope + [(versions.key(*own), versions.key(*own))]
+        rows = []
         cid = (root.get("cafdId") or "").upper().zfill(8)
         src_note = root.get("source") or root.get("author") or os.path.basename(p)
         for g in root.iter("Group"):
@@ -545,7 +586,8 @@ def load_definition_xmls(paths):
                         lab = (m.group(1) or "").strip()
                     if lab:
                         rows.append((cid, gid, st, en, mask, code, lab, f"[{src_note}]", "contributed"))
-    return rows
+        out += [r + rg for r in rows for rg in scope]
+    return out
 
 
 def load_all_names(a):
@@ -553,13 +595,17 @@ def load_all_names(a):
     for p in a.names:
         src = "legacy" if os.path.basename(p).lower().startswith("legacy_") else "community"
         rows += load_user_names(p, src)
+    for p in getattr(a, "versioned_names", None) or []:
+        rows += load_user_names(p, "community", scoped=True)
     rows += load_definition_xmls(a.definitions)
     for p in a.sheet_names:
         rows += load_user_names(p, "sheet")
     return rows + load_user_names(a.cheat_names, "cheatsheet") + load_user_names(a.my_names, "local")
 
 
-NATIVE_DG = re.compile(r'<datagroup\b[^>]*?address="([0-9A-Fa-f]+)"[^>]*?name="([^"]*)"')
+NATIVE_DG = re.compile(r'<(?:\w+:)?datagroup\b[^>]*>')   # attribute order differs: decrypt.js vs the agent's saves
+DG_ATTR = lambda tag, a: (re.search(r'\s%s="([^"]*)"' % a, tag) or [None, None])[1]  # noqa: E731
+SYSTEM_NAMES = ("TL_ID", "CAF_ID", "SIGNATURE")   # PSdZ finds these by name: never a label (C326 / PSdZ 1935)
 
 
 def native_names(con, cache):
@@ -573,7 +619,10 @@ def native_names(con, cache):
             p = os.path.join(cache, src or "")
             if src and os.path.exists(p):
                 s = gzip.open(p, "rt", encoding="utf-8", errors="replace").read()
-                rows += [(cpk, a.upper(), n) for a, n in NATIVE_DG.findall(s) if n not in (".", "")]
+                for tag in NATIVE_DG.findall(s):
+                    a, n = DG_ATTR(tag, "address"), DG_ATTR(tag, "name")
+                    if a and n not in (None, ".", ""):
+                        rows.append((cpk, a.upper(), n))
         con.executemany("INSERT INTO native_name VALUES(?,?,?)", rows)
         print(f"  {len(rows)} native datagroup names read from the cache")
     con.execute("""UPDATE datagroup SET (name, name_source) = (SELECT n.name, 'native' FROM native_name n
@@ -584,81 +633,282 @@ def native_names(con, cache):
                    WHERE name_source='derived' AND dg_pk IN (SELECT pk FROM datagroup WHERE name_source='native')""")
 
 
+def protect_system(con):
+    r"""SYSTEM datagroups (TL_ID, CAF_ID, SIGNATURE) keep the names the CAF gives them, and so do their functions:
+    PSdZ checks them when E-Sys saves an FDL, and any other name fails with C326 / PSdZ 1935 "not a valid CAF".
+    Names keyed by address alone (names\*.tsv group rows, untrimmed '*' group fallbacks) come from versions where
+    another group sat at that address: 00007083 025_068_176 has TL_ID at 3453, which newer versions use for RSRS
+    (TL_ID moved to 3454). Likewise a SYSTEM name never labels a USER group."""
+    sysg = "(SELECT pk FROM datagroup WHERE upper(coalesce(dg_class, ''))='SYSTEM')"
+    known = "EXISTS (SELECT 1 FROM native_name n WHERE n.cafd_pk=datagroup.cafd_pk AND n.address=datagroup.address)"
+    n = con.execute(f"""SELECT count(*) FROM datagroup WHERE pk IN {sysg} AND {known} AND coalesce(name, '') !=
+                          (SELECT n.name FROM native_name n WHERE n.cafd_pk=datagroup.cafd_pk
+                           AND n.address=datagroup.address)""").fetchone()[0]
+    con.execute(f"""UPDATE datagroup SET (name, name_source) = (SELECT n.name, 'native' FROM native_name n
+                          WHERE n.cafd_pk=datagroup.cafd_pk AND n.address=datagroup.address)
+                        WHERE pk IN {sysg} AND {known} AND coalesce(name_source, '') != 'native'""")
+    n += con.execute(f"""UPDATE datagroup SET name=NULL, name_source=NULL
+                         WHERE pk IN {sysg} AND NOT {known} AND name IS NOT NULL""").rowcount
+    con.execute(f"""UPDATE func SET (name, name_source, comment) = (SELECT d.name, 'native', NULL FROM datagroup d
+                      WHERE d.pk=func.dg_pk)
+                    WHERE dg_pk IN {sysg} AND dg_pk IN (SELECT pk FROM datagroup WHERE name_source='native')
+                      AND coalesce(name_source, '') != 'native'""")
+    con.execute(f"""UPDATE func SET name = address || '_B' || start || CASE WHEN end != start THEN '-' || end ELSE ''
+                      END || '_' || mask_hex, name_source='derived', comment=NULL
+                    WHERE dg_pk IN {sysg} AND dg_pk NOT IN (SELECT pk FROM datagroup WHERE name_source='native')
+                      AND name_source != 'derived'""")
+    reserved = ",".join(f"'{x}'" for x in SYSTEM_NAMES)
+    n += con.execute(f"""UPDATE datagroup SET name=NULL, name_source=NULL
+                         WHERE pk NOT IN {sysg} AND upper(name) IN ({reserved})
+                           AND coalesce(name_source, '') != 'native'""").rowcount
+    if n:
+        print(f"  {n} SYSTEM / USER datagroup names put back to the CAF's own")
+
+
 UNTRIMMED_DIR = os.path.join(config.CONTRIB, "untrimmed")
 
 
 def apply_untrimmed(con, folder):
-    r"""definitions\untrimmed\<CAFD id>.tsv.gz (ocm\untrimmed.py): BMW's untrimmed names keyed by datagroup layout.
-    Every datagroup here whose layout hash matches gets the names (group names also by address as a fallback).
-    Beats contributed definitions, cheat sheets and placeholders; my_names.tsv and names\*.tsv still win.
-    Functions still unnamed after that fall back to an exact field match, marked as unverified
-    (apply_untrimmed_fields, issue #8).
-    Set-based: a few joins, not one UPDATE per name."""
+    r"""definitions\untrimmed\ (ocm\untrimmed.py), keyed by datagroup layout:
+    (the top-level <id>.tsv.gz is the compatibility pack for v2 / v3.0.0 and isn't read here)
+    - bmw\<id>.tsv.gz: BMW's own names (psdzdata that still carried them). Every datagroup whose layout hash matches
+      gets them (group names also by address as a fallback). Beats contributed definitions, cheat sheets and
+      placeholders; my_names.tsv and names\*.tsv still win. A function with value codes that layout doesn't name
+      (a reserved bit reused) keeps the name but marked unverified (VALUES_NOTE). Where BMW named a field differently
+      in versions with the same layout (W / X rows), each version gets its own name, and a version not packaged the
+      nearest packaged version's, marked unverified (apply_untrimmed_versions).
+    - transferred\<id>.tsv.gz: names from E-Sys Plus's reference CAFDs, realigned onto the layouts they were made
+      for (untrimmed.realign). Matched by field (apply_transferred, untrimmed.transfer_match), only for functions
+      that are still placeholders or carry an unverified name, always marked unverified (TRANSFER_NOTE).
+    Functions still unnamed after that fall back to an exact field match of BMW's own names, marked as unverified
+    (apply_untrimmed_fields, issue #8). Set-based: a few joins, not one UPDATE per name."""
     import untrimmed as U
-    files = glob.glob(os.path.join(folder, "*.tsv.gz")) if folder and os.path.isdir(folder) else []
-    if not files:
+    tdir = os.path.join(folder, "transferred") if folder else None
+    gdir = os.path.join(folder, "bmw") if folder else None   # the top folder is the pack for v2 / v3.0.0: not read
+    files = glob.glob(os.path.join(gdir, "*.tsv.gz")) if gdir and os.path.isdir(gdir) else []
+    tfiles = glob.glob(os.path.join(tdir, "*.tsv.gz")) if tdir and os.path.isdir(tdir) else []
+    if not files and not tfiles:
         return
     con.executescript("""
         DROP TABLE IF EXISTS temp.dg_hash; DROP TABLE IF EXISTS temp.u_g; DROP TABLE IF EXISTS temp.u_f;
         DROP TABLE IF EXISTS temp.u_v;
         CREATE TEMP TABLE dg_hash(dg_pk INTEGER PRIMARY KEY, hash TEXT);
-        CREATE TEMP TABLE u_g(cafd_id TEXT, address TEXT, hash TEXT, name TEXT);
-        CREATE TEMP TABLE u_f(cafd_id TEXT, address TEXT, hash TEXT, start INT, end INT, mask TEXT, name TEXT);
-        CREATE TEMP TABLE u_v(cafd_id TEXT, address TEXT, hash TEXT, start INT, end INT, mask TEXT, hex TEXT, name TEXT);
+        -- t: 0 = BMW's own name, 1 = transferred
+        CREATE TEMP TABLE u_g(cafd_id TEXT, address TEXT, hash TEXT, name TEXT, t INT);
+        CREATE TEMP TABLE u_f(cafd_id TEXT, address TEXT, hash TEXT, start INT, end INT, mask TEXT, name TEXT, t INT);
+        CREATE TEMP TABLE u_v(cafd_id TEXT, address TEXT, hash TEXT, start INT, end INT, mask TEXT, hex TEXT, name TEXT,
+                              t INT);
     """)
-    ids = [os.path.basename(p)[:8].upper() for p in files]
     present = {r[0] for r in con.execute("SELECT DISTINCT cafd_id FROM cafd")}
-    fidx = {}
+    ids = sorted({os.path.basename(p)[:8].upper() for p in files + tfiles} & present)
+    fidx, tidx, vidx, ridx = {}, {}, {}, {}
     for cid in ids:
-        groups, fallback = U.load(cid, folder)
-        if cid in present:
-            fidx[cid] = U.field_index(groups)
-        con.executemany("INSERT INTO u_g VALUES(?,?,?,?)", [(cid, a, "*", n) for a, n in fallback.items()]
-                        + [(cid, a, h, g["G"]) for (a, h), g in groups.items() if g["G"]])
-        con.executemany("INSERT INTO u_f VALUES(?,?,?,?,?,?,?)",
-                        [(cid, a, h, *k, n) for (a, h), g in groups.items() for k, n in g["F"].items()])
-        con.executemany("INSERT INTO u_v VALUES(?,?,?,?,?,?,?,?)",
-                        [(cid, a, h, *k, n) for (a, h), g in groups.items() for k, n in g["V"].items()])
+        if tdir:
+            ridx[cid] = U.rejected_names(cid, os.path.join(tdir, "rejected"))
+        for t, d in ((0, gdir), (1, tdir)):
+            groups, fallback = U.load(cid, d)
+            con.executemany("INSERT INTO u_g VALUES(?,?,?,?,?)", [(cid, a, "*", n, t) for a, n in fallback.items()]
+                            + [(cid, a, h, g["G"], t) for (a, h), g in groups.items() if g["G"]])
+            if t == 1:
+                tidx[cid] = groups                      # applied in Python (apply_transferred)
+                continue
+            fidx[cid] = U.field_index(groups)           # the field fallback borrows BMW's own names only
+            vidx[cid] = {key: g for key, g in groups.items() if g["W"] or g["X"]}
+            con.executemany("INSERT INTO u_f VALUES(?,?,?,?,?,?,?,?)",
+                            [(cid, a, h, *k, n, t) for (a, h), g in groups.items() for k, n in g["F"].items()])
+            con.executemany("INSERT INTO u_v VALUES(?,?,?,?,?,?,?,?,?)",
+                            [(cid, a, h, *k, n, t) for (a, h), g in groups.items() for k, n in g["V"].items()])
         rows = defaultdict(list)
         for dpk, st, en, mk in con.execute(
                 "SELECT f.dg_pk, f.start, f.end, f.mask FROM func f JOIN cafd c ON c.pk=f.cafd_pk "
                 "WHERE c.cafd_id=? ORDER BY f.dg_pk, f.idx", (cid,)):
             rows[dpk].append((st, en, mk))
         con.executemany("INSERT INTO dg_hash VALUES(?,?)", [(d, U.layout_hash(l)) for d, l in rows.items()])
+    sql_text = lambda s: s.replace("'", "''")  # noqa: E731
     con.executescript("""
         CREATE INDEX temp.ix_ug ON u_g(cafd_id, address, hash);
         CREATE INDEX temp.ix_uf ON u_f(cafd_id, address, hash, start, end, mask);
         CREATE INDEX temp.ix_uv ON u_v(cafd_id, address, hash, start, end, mask, hex);
         UPDATE datagroup SET name = coalesce(
               (SELECT u.name FROM u_g u JOIN cafd c ON c.cafd_id=u.cafd_id JOIN dg_hash h ON h.dg_pk=datagroup.pk
-               WHERE c.pk=datagroup.cafd_pk AND u.address=datagroup.address AND u.hash=h.hash),
+               WHERE c.pk=datagroup.cafd_pk AND u.address=datagroup.address AND u.hash=h.hash ORDER BY u.t),
               (SELECT u.name FROM u_g u JOIN cafd c ON c.cafd_id=u.cafd_id
-               WHERE c.pk=datagroup.cafd_pk AND u.address=datagroup.address AND u.hash='*')),
+               WHERE c.pk=datagroup.cafd_pk AND u.address=datagroup.address AND u.hash='*' ORDER BY u.t)),
             name_source='untrimmed'
          WHERE coalesce(name_source, '') NOT IN ('local', 'community')
            AND EXISTS (SELECT 1 FROM u_g u JOIN cafd c ON c.cafd_id=u.cafd_id
                        WHERE c.pk=datagroup.cafd_pk AND u.address=datagroup.address);
-        UPDATE func SET name = u.name, name_source = 'untrimmed'
+        -- BMW's own names
+        UPDATE func SET name = u.name, name_source = 'untrimmed', comment = @KEEP@
           FROM dg_hash h, cafd c, u_f u
          WHERE h.dg_pk = func.dg_pk AND c.pk = func.cafd_pk AND u.cafd_id = c.cafd_id AND u.address = func.address
-           AND u.hash = h.hash AND u.start = func.start AND u.end = func.end AND u.mask = lower(func.mask)
+           AND u.hash = h.hash AND u.start = func.start AND u.end = func.end AND u.mask = lower(func.mask) AND u.t = 0
            AND func.name_source NOT IN ('local', 'community');
+        -- ... where that layout names some of this function's value codes, but not all: the field may be reused
+        UPDATE func SET name = name || '@MARK@', comment = coalesce(comment || ' | ', '') || '@VALUES_NOTE@'
+         WHERE name_source = 'untrimmed' AND EXISTS (
+               SELECT 1 FROM val v, dg_hash h, cafd c, u_f u WHERE v.func_pk = func.pk AND h.dg_pk = func.dg_pk
+                  AND c.pk = func.cafd_pk AND u.cafd_id = c.cafd_id AND u.address = func.address AND u.hash = h.hash
+                  AND u.start = func.start AND u.end = func.end AND u.mask = lower(func.mask) AND u.t = 0
+                  AND EXISTS (SELECT 1 FROM u_v w WHERE w.cafd_id = u.cafd_id AND w.address = u.address
+                              AND w.hash = u.hash AND w.start = u.start AND w.end = u.end AND w.mask = u.mask
+                              AND w.t = 0)
+                  AND NOT EXISTS (SELECT 1 FROM u_v w WHERE w.cafd_id = u.cafd_id AND w.address = u.address
+                              AND w.hash = u.hash AND w.start = u.start AND w.end = u.end AND w.mask = u.mask
+                              AND w.hex = upper(v.hex) AND w.t = 0));
         -- value names keep the value number and rule hint: "wert_02 nicht_aktiv [SA5AC]"
         UPDATE val SET label = 'wert_' || printf('%02d', val.idx + 1) || ' ' || u.name ||
                  CASE WHEN instr(val.label, '[') > 0 THEN ' ' || substr(val.label, instr(val.label, '[')) ELSE '' END,
-               label_source = 'untrimmed'
+               label_source = 'untrimmed\'
           FROM func f, dg_hash h, cafd c, u_v u
          WHERE f.pk = val.func_pk AND h.dg_pk = f.dg_pk AND c.pk = f.cafd_pk AND u.cafd_id = c.cafd_id
            AND u.address = f.address AND u.hash = h.hash AND u.start = f.start AND u.end = f.end
-           AND u.mask = lower(f.mask) AND u.hex = val.hex AND val.label_source NOT IN ('local', 'community');
-    """)
+           AND u.mask = lower(f.mask) AND u.hex = val.hex AND val.label_source NOT IN ('local', 'community')
+           AND u.t = 0;
+    """.replace("@KEEP@", KEEP_COMMENT).replace("@MARK@", sql_text(U.UNVERIFIED)).replace("@VALUES_NOTE@", sql_text(U.VALUES_NOTE))
+       .replace("@TRANSFER_NOTE@", sql_text(U.TRANSFER_NOTE)))
+    nv = apply_untrimmed_versions(con, vidx)
+    apply_transferred(con, tidx)
     apply_untrimmed_fields(con, fidx)
+    apply_esysplus_notes(con, ridx)                  # after the field fallback: borrowed BMW names get it too
+    mark = sql_text(U.UNVERIFIED)
     n = [con.execute(f"SELECT count(*) FROM {t} WHERE {c}='untrimmed'").fetchone()[0]
          for t, c in (("datagroup", "name_source"), ("func", "name_source"), ("val", "label_source"))]
+    nm = con.execute(f"SELECT count(*) FROM func WHERE name_source='untrimmed' AND name LIKE '%{mark}'").fetchone()[0]
+    tr = [con.execute(f"SELECT count(*) FROM {t} WHERE {c}='transferred'").fetchone()[0]
+          for t, c in (("func", "name_source"), ("val", "label_source"))]
     p = [con.execute(f"SELECT count(*) FROM {t} WHERE {c}='untrimmed-pos'").fetchone()[0]
          for t, c in (("func", "name_source"), ("val", "label_source"))]
-    print(f"  untrimmed names ({len(ids)} CAFD ids): {n[0]} groups, {n[1]} functions, {n[2]} values named"
-          + (f"; by field position (marked{U.POS_MARK}): {p[0]} functions, {p[1]} values" if any(p) else ""))
+    print(f"  BMW untrimmed names ({len(ids)} CAFD ids): {n[0]} groups, {n[1]} functions"
+          + (f" ({nm} marked{U.UNVERIFIED}: value codes that layout doesn't name)" if nm else "")
+          + f", {n[2]} values named"
+          + (f"; named by CAFD version: {nv[0]} functions ({nv[1]} from the nearest packaged version, marked)"
+             if nv[0] else "")
+          + (f"; by field position (marked{U.POS_MARK}): {p[0]} functions, {p[1]} values" if any(p) else "")
+          + (f"; transferred by E-Sys Plus (marked{U.UNVERIFIED}): {tr[0]} functions, {tr[1]} values" if any(tr) else ""))
+
+
+def apply_untrimmed_versions(con, vidx):
+    r"""BMW's own names for fields that versions with the same layout name differently (bmw\ W / X rows,
+    untrimmed.pick): the layout match gave every version the F / V name; here a packaged version gets its own name,
+    and any other version the nearest packaged version's, marked unverified with VERSIONS_NOTE.
+    -> (functions renamed or marked, of those from the nearest version)"""
+    import untrimmed as U
+    fupd, vupd, near_n = [], [], 0
+    for cid, groups in vidx.items():
+        if not groups:
+            continue
+        rows = con.execute(
+            "SELECT f.pk, f.address, h.hash, f.start, f.end, f.mask, f.name, f.comment, "
+            "CASE WHEN c.version GLOB '[0-9][0-9][0-9]_[0-9][0-9][0-9]_[0-9][0-9][0-9]' THEN c.version "
+            "ELSE printf('%03d_%03d_%03d', c.main, c.sub, c.patch) END FROM func f JOIN cafd c ON c.pk=f.cafd_pk "
+            "JOIN dg_hash h ON h.dg_pk=f.dg_pk WHERE c.cafd_id=? AND f.name_source='untrimmed'", (cid,)).fetchall()
+        for fpk, addr, h, st, en, mk, name, cmt, ver in rows:
+            g = groups.get((addr, h))
+            k = (st, en, U.norm_mask(mk))
+            if g is None or not (g["W"].get(k) or any(x[:3] == k for x in g["X"])):
+                continue
+            if g["W"].get(k):
+                n, proven, near = U.pick(g["W"][k], g["F"].get(k), ver)
+                marked = (name or "").endswith(U.UNVERIFIED.strip())
+                if not proven:
+                    near_n += 1
+                    note = U.versions_note(near)
+                    fupd.append((U.mark(n), " | ".join(x for x in (cmt, note) if x), fpk))
+                elif n != U.unmark(name):
+                    fupd.append((U.mark(n) if marked else n, cmt, fpk))
+            for vpk, vi, hx, label in con.execute(
+                    "SELECT pk, idx, upper(hex), label FROM val WHERE func_pk=? AND label_source='untrimmed'", (fpk,)):
+                kv = k + (hx,)
+                if not g["X"].get(kv):
+                    continue
+                vn, _p, _n = U.pick(g["X"][kv], g["V"].get(kv), ver)
+                hint = label[label.index("["):] if label and "[" in label else ""
+                vupd.append((f"wert_{vi + 1:02d} {vn}" + (f" {hint}" if hint else ""), vpk))
+    con.executemany("UPDATE func SET name=?, comment=? WHERE pk=?", fupd)
+    con.executemany("UPDATE val SET label=? WHERE pk=?", vupd)
+    return len(fupd), near_n
+
+
+def apply_esysplus_notes(con, ridx):
+    """Where BMW's own name for a field won over E-Sys Plus's realigned one (vet rejected it), say what E-Sys Plus
+    calls it in the comment (untrimmed.ESYSPLUS_NAME_NOTE): usually the same setting under another BMW name, which
+    helps finding it from a cheat sheet or another tool. -> functions noted"""
+    import untrimmed as U
+    upd = []
+    for cid, rej in ridx.items():
+        if not rej:
+            continue
+        for fpk, addr, name, st, en, mk, cmt in con.execute(
+                "SELECT f.pk, f.address, f.name, f.start, f.end, f.mask, f.comment FROM func f "
+                "JOIN cafd c ON c.pk=f.cafd_pk WHERE c.cafd_id=? AND f.name_source IN ('untrimmed', 'untrimmed-pos')",
+                (cid,)).fetchall():
+            other = U.esysplus_name(rej, addr, st, en, mk, name)
+            if other:
+                note = U.ESYSPLUS_NAME_NOTE.format(other)
+                if note not in (cmt or ""):
+                    upd.append((" | ".join(x for x in (cmt, note) if x), fpk))
+    con.executemany("UPDATE func SET comment=? WHERE pk=?", upd)
+    return len(upd)
+
+
+def strip_unverified_note(comment):
+    """comment without the note mark_unverified appended (when another source replaces that name)."""
+    c = comment or ""
+    if " | Name from " in c:
+        return c[:c.index(" | Name from ")]
+    return "" if c.startswith("Name from ") else c
+
+
+def apply_transferred(con, tidx):
+    r"""Names from E-Sys Plus's reference CAFDs (definitions\untrimmed\transferred, realigned): a function that is
+    still a placeholder or carries an unverified name gets the one untrimmed.realign decided for its own layout (every
+    layout in the maintainer's definition DBs), when every value code has a value name there. A layout that isn't
+    packaged (a newer version) borrows only for multi-value fields, by the same field in the packaged layouts
+    (untrimmed.transfer_match; on/off flags need realign's neighbourhood check). Always marked unverified, with
+    TRANSFER_NOTE."""
+    import untrimmed as U
+    fupd, vupd = [], []
+    for cid, groups in tidx.items():
+        if not groups:
+            continue
+        idx = U.transfer_index(groups)
+        hashes = dict(con.execute("SELECT f.pk, h.hash FROM func f JOIN cafd c ON c.pk=f.cafd_pk "
+                                  "JOIN dg_hash h ON h.dg_pk=f.dg_pk WHERE c.cafd_id=?", (cid,)))
+        vals = defaultdict(list)
+        for fpk, vpk, vi, hx, label, lsrc, raw in con.execute(
+                "SELECT v.func_pk, v.pk, v.idx, upper(v.hex), v.label, v.label_source, coalesce(r.raw, '') FROM val v "
+                "JOIN func f ON f.pk=v.func_pk JOIN cafd c ON c.pk=f.cafd_pk LEFT JOIN rule r ON r.id=v.rule_id "
+                "WHERE c.cafd_id=? AND v.hex IS NOT NULL", (cid,)):
+            vals[fpk].append((vpk, vi, hx, label, lsrc, raw))
+        for fpk, addr, st, en, mk, name, src, cmt in con.execute(
+                "SELECT f.pk, f.address, f.start, f.end, f.mask, f.name, f.name_source, f.comment FROM func f "
+                "JOIN cafd c ON c.pk=f.cafd_pk WHERE c.cafd_id=? AND (f.name_source='derived' OR "
+                "(f.name_source IN ('contributed', 'sheet', 'cheatsheet', 'legacy') AND f.name LIKE ?))",
+                (cid, "%" + U.UNVERIFIED)).fetchall():
+            k = (st, en, U.norm_mask(mk))
+            v = vals.get(fpk, [])
+            hexes = {x[2] for x in v}
+            g = groups.get((addr, hashes.get(fpk)))
+            if g is not None:                            # a packaged layout: realign's decision for it, or nothing
+                if k not in g["F"] or not all(k + (x,) in g["V"] for x in hexes):
+                    continue
+                m = (g["F"][k], {x: g["V"][k + (x,)] for x in hexes})
+            elif (addr,) + k in idx:
+                m = U.transfer_match(idx, addr, st, en, mk, hexes)   # flags need a rule print: never here
+            else:
+                continue
+            if not m:
+                continue
+            n, vnames = m
+            keep = strip_unverified_note(cmt) if src != "derived" else ""
+            fupd.append((U.mark(n), " | ".join(x for x in (keep, U.TRANSFER_NOTE) if x), fpk))
+            for vpk, vi, hx, label, lsrc, _raw in v:
+                if lsrc not in ("local", "community") and hx in vnames:
+                    hint = label[label.index("["):] if label and "[" in label else ""
+                    vupd.append((f"wert_{vi + 1:02d} {vnames[hx]}" + (f" {hint}" if hint else ""), vpk))
+    con.executemany("UPDATE func SET name=?, name_source='transferred', comment=? WHERE pk=?", fupd)
+    con.executemany("UPDATE val SET label=?, label_source='transferred' WHERE pk=?", vupd)
 
 
 def apply_untrimmed_fields(con, fidx):
@@ -685,7 +935,7 @@ def apply_untrimmed_fields(con, fidx):
             name, vnames = m
             if src == "derived":
                 fupd.append((name + U.POS_MARK, " | ".join(x for x in (cmt, U.POS_NOTE) if x), fpk))
-            elif (fname or "").strip().lower() != name.strip().lower():
+            elif U.unmark(fname).lower() != name.strip().lower():
                 continue
             for vpk, vi, hx, label, src in vals:
                 if src == "derived" and hx in vnames:
@@ -695,11 +945,19 @@ def apply_untrimmed_fields(con, fidx):
     con.executemany("UPDATE val SET label=?, label_source='untrimmed-pos' WHERE pk=?", vupd)
 
 
+VER_MATCH = ("(o.ver_min IS NULL OR c.main * 1000000 + c.sub * 1000 + c.patch >= o.ver_min) AND "
+             "(o.ver_max IS NULL OR c.main * 1000000 + c.sub * 1000 + c.patch <= o.ver_max)")
+SCOPED_FIRST = "(o.ver_min IS NULL AND o.ver_max IS NULL)"     # 0 for a version-scoped row: it sorts first
+
+
 def apply_overrides(con):
-    r"""Resolve name_override rows (version independent keys).
-    Priority: local (my_names.tsv) > community (names\*.tsv) > contributed (definition XMLs) >
-    sheet (names\cheatsheet\*.tsv) > cheatsheet (imported sheets) > legacy (names\legacy_*.tsv)."""
-    con.executescript(("""
+    r"""Resolve name_override rows. A row applies to every version of its CAFD, or only to the versions in its
+    range (ver_min / ver_max: names\versioned\*.tsv, versions="..." on contributed definitions).
+    Priority: local (my_names.tsv) > community (names\*.tsv, names\versioned\*.tsv) > contributed (definition
+    XMLs) > sheet (names\cheatsheet\*.tsv) > cheatsheet (imported sheets) > legacy (names\legacy_*.tsv); within a
+    source, a version-scoped row beats an every-version one."""
+    ensure_override_columns(con)
+    sql = ("""
     UPDATE datagroup SET (name, name_source) = (SELECT o.name, o.source FROM name_override o JOIN cafd c ON c.cafd_id=o.cafd_id
          WHERE c.pk=datagroup.cafd_pk AND o.address=datagroup.address AND o.start IS NULL
          ORDER BY PRIO LIMIT 1)
@@ -736,10 +994,44 @@ def apply_overrides(con):
        AND EXISTS (SELECT 1 FROM name_override o JOIN func f ON f.pk=val.func_pk JOIN cafd c ON c.pk=f.cafd_pk
          WHERE c.cafd_id=o.cafd_id AND o.address=f.address AND o.start=f.start AND o.end=f.end
            AND o.mask=f.mask AND o.value_hex=val.hex);
-    """).replace("PRIO", PRIO))
+    """)
+    sql = (sql.replace("c.cafd_id=o.cafd_id", "c.cafd_id=o.cafd_id AND VER_MATCH")
+              .replace("o.cafd_id=c.cafd_id", "o.cafd_id=c.cafd_id AND VER_MATCH")
+              .replace("ORDER BY PRIO", "ORDER BY PRIO, SCOPED_FIRST"))
+    con.executescript(sql.replace("VER_MATCH", VER_MATCH).replace("SCOPED_FIRST", SCOPED_FIRST)
+                         .replace("PRIO", PRIO))
     n = con.execute("SELECT count(*) FROM name_override").fetchone()[0]
     print(f"  {n} name overrides applied")
+    mark_unverified(con)
     bmw_placeholders(con)
+
+
+UNVERIFIED_NOTE = "Name from {} for any version of this CAFD, not checked for this version: unverified"
+# func.comment without the note mark_unverified appended (when another source replaces that name)
+KEEP_COMMENT = ("CASE WHEN instr(func.comment, ' | Name from ') > 0 THEN substr(func.comment, 1, "
+                "instr(func.comment, ' | Name from ') - 1) WHEN func.comment LIKE 'Name from %' THEN NULL "
+                "ELSE func.comment END")
+SOURCE_LABEL = {"community": "a names file", "contributed": "a contributed definition", "sheet": "a cheat sheet",
+                "cheatsheet": "a cheat sheet", "legacy": "a legacy names file"}
+
+
+def mark_unverified(con):
+    r"""A function name counts as verified for a CAFD version only when its row says it holds for that version:
+    my_names.tsv (your own), names\versioned\*.tsv, versions="..." on a contributed definition, or the version a
+    contributed definition was made from. Every other override name (names\*.tsv, cheat sheets, legacy names,
+    other versions of a definition) is a guess by field position for this version, like a transferred untrimmed
+    name: it gets untrimmed.UNVERIFIED and a note saying where it came from."""
+    import untrimmed as U
+    proven = ("EXISTS (SELECT 1 FROM name_override o JOIN cafd c ON c.cafd_id=o.cafd_id AND " + VER_MATCH +
+              " WHERE c.pk=func.cafd_pk AND o.address=func.address AND o.start=func.start AND o.end=func.end"
+              " AND o.mask=func.mask AND o.value_hex IS NULL AND o.name=func.name AND o.source=func.name_source"
+              " AND NOT " + SCOPED_FIRST + ")")
+    rows = con.execute("SELECT pk, name, name_source, comment FROM func WHERE name_source IN "
+                       "('community', 'contributed', 'sheet', 'cheatsheet', 'legacy') AND NOT " + proven).fetchall()
+    con.executemany("UPDATE func SET name=?, comment=? WHERE pk=?",
+                    [(U.mark(n), " | ".join(x for x in (c, UNVERIFIED_NOTE.format(SOURCE_LABEL[s])) if x), pk)
+                     for pk, n, s, c in rows])
+    print(f"  {len(rows)} names from names files, definitions and cheat sheets marked unverified{U.UNVERIFIED}")
 
 
 def bmw_placeholders(con):
@@ -819,6 +1111,8 @@ def parse_args(argv=None):
     ap.add_argument("--curated", default=os.path.join(config.DATA, "fp_crits_curated.tsv"))
     ap.add_argument("--fpdef", default=None, help="optional curated FP definition XML (fallback crit labels)")
     ap.add_argument("--names", nargs="*", default=P.name_files(), help="community name files (names\\*.tsv)")
+    ap.add_argument("--versioned-names", nargs="*", default=P.versioned_name_files(),
+                    help="version-scoped community name files (names\\versioned\\*.tsv)")
     ap.add_argument("--definitions", nargs="*", default=P.contributed_xmls("definition"),
                     help="contributed CafdDefinition XMLs (definitions/**/*.xml)")
     ap.add_argument("--sheet-names", nargs="*", default=P.sheet_name_files(),
@@ -854,8 +1148,9 @@ def main():
         if not os.path.exists(a.out):
             sys.exit(f"no DB at {a.out}: run a full build first")
         con = sqlite3.connect(a.out)
+        ensure_override_columns(con)
         con.execute("DELETE FROM name_override")
-        con.executemany("INSERT INTO name_override VALUES(?,?,?,?,?,?,?,?,?)", overrides)
+        con.executemany(OVERRIDE_INSERT, overrides)
         ctx = load_fp(a.context) if a.context and a.context != "none" else None
         con.execute("INSERT OR REPLACE INTO meta VALUES('context', ?)", (a.context or "none",))
         refresh_ecus(con, a)
@@ -882,7 +1177,7 @@ def main():
 
     ingest(con, files, a.series)
     con.executescript(INDEXES)
-    con.executemany("INSERT INTO name_override VALUES(?,?,?,?,?,?,?,?,?)", overrides)
+    con.executemany(OVERRIDE_INSERT, overrides)
     ctx = load_fp(a.context) if a.context and a.context != "none" else None
     con.execute("INSERT OR REPLACE INTO meta VALUES('context', ?)", (a.context or "none",))
     refresh_ecus(con, a)

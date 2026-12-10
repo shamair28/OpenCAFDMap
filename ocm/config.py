@@ -16,7 +16,7 @@ ESYS_SCRIPTS = os.path.join(ROOT, "esys")
 DEFAULTS = {
     "esys_dir": "",              # E-Sys install folder (contains E-Sys.bat, jre\, lib\)
     "psdzdata_dir": "",          # optional override; default = Path.PsdzHome from E-Sys's Esys.properties
-    "series": "G020",            # main series to build (G020 = G20/G21/G22/G23/G26/G28/G8x)
+    "series": "G020",            # main series to build, not the E-Sys connection target
     "workspace": "",             # where the DB, decrypted cache, definitions, logs go (default: <repo>\workspace)
     "context": "G20_LCI_US_330ixDrive_89FF.xml",  # data\contexts\ reference vehicle for shorter labels; "none"
     "try_untested_esys": False,    # True: Cheat Sheet Apply also on E-Sys versions OpenLauncher wasn't tested with
@@ -157,6 +157,11 @@ class Paths:
     def name_files(self):
         """Community name files: names\\*.tsv (legacy_*.tsv rank below cheat sheets)."""
         return sorted(glob.glob(os.path.join(NAMES, "*.tsv")))
+
+    def versioned_name_files(self):
+        """names\\versioned\\*.tsv: community names for some CAFD versions only (a 9th column, versions). A
+        separate folder, so launchers that don't know the column never apply these to every version."""
+        return sorted(glob.glob(os.path.join(NAMES, "versioned", "*.tsv")))
 
     def sheet_name_files(self):
         """names\\cheatsheet\\*.tsv: names taken from cheat sheets whose files can't be shipped."""

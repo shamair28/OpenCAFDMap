@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "ocm"))
 import config  # noqa: E402
 import esys  # noqa: E402
+from esys_targets import CHASSIS_TARGET, SERIES_CHASSIS, target_label  # noqa: E402
 import pipeline  # noqa: E402
 import updater  # noqa: E402
 import appicon  # noqa: E402
@@ -25,7 +26,8 @@ import ui_theme as ui  # noqa: E402
 FIELDS = [  # key, label, kind, help
     ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\"),
     ("psdzdata_dir", "psdzdata folder", "dir", "empty = the one E-Sys is set up with"),
-    ("series", "Main series", "series", "Pick your car's main series, or type another code"),
+    ("series", "Main series", "series",
+     "The CAFDs' main series (F030 for an F82), not the E-Sys target: see below"),
     ("context", "Reference vehicle", "context", "shortens value labels to what matters for this vehicle class"),
     ("esys_ui_scale", "E-Sys UI scale", "uiscale", "try 1 if E-Sys's window gets drawn over itself on a scaled display"),
     ("esys_language", "E-Sys language", "esyslang", "E-Sys's menus and messages, for E-Sys started by OpenLauncher"),
@@ -36,45 +38,22 @@ FIELDS = [  # key, label, kind, help
 ]
 
 
-# Main series (as in the CAFDs' FP info) and the cars they cover, for the Settings dropdown. Any other code can be
-# typed in; only the code is saved.
-MAIN_SERIES = [
-    ("G001", "X3, X4 (G01/G02), X3 M, X4 M"),
-    ("G005", "X5, X6 (G05/G06), X5 M, X6 M"),
-    ("G007", "X7 (G07)"),
-    ("G008", "iX3 (G08)"),
-    ("G011", "7 Series (G11/G12)"),
-    ("G015", "8 Series (G14/G15/G16), M8"),
-    ("G020", "3/4 Series, i4, M3/M4 (G20/G21/G22/G23/G26/G28/G8x)"),
-    ("G029", "Z4 (G29)"),
-    ("G030", "5/6 Series (G30/G31/G32), M5"),
-    ("G038", "5 Series long (G38)"),
-    ("G042", "2 Series Coupé, M2 (G42/G87)"),
-    ("G060", "5 Series (G60)"),
-    ("G070", "7 Series (G70)"),
-    ("J029", "Supra (J29)"),
-    ("U006", "2 Series Active Tourer (U06)"),
-    ("F001", "7 Series (F01/F02)"),
-    ("F010", "5/6 Series (F10-F13, F06), M5/M6"),
-    ("F015", "X5/X6 (F15/F16), X5 M/X6 M"),
-    ("F020", "1/2 Series (F20-F23), M2"),
-    ("F025", "X3/X4 (F25/F26)"),
-    ("F030", "3/4 Series (F30-F36), M3/M4"),
-    ("F040", "1 Series (F40), 2 Gran Coupé (F44)"),
-    ("F045", "2 Active/Gran Tourer (F45/F46)"),
-    ("F056", "MINI (F54-F60)"),
-    ("I001", "i3 (I01)"),
-    ("I020", "iX (I20)"),
-]
+# Main series codes used in CAFD/FP metadata. The Settings field also accepts other codes.
+MAIN_SERIES = (
+    "G001", "G005", "G007", "G008", "G011", "G015", "G020", "G029", "G030", "G038", "G042", "G060",
+    "G070", "J029", "U006", "F001", "F010", "F015", "F020", "F025", "F030", "F040", "F045", "F056",
+    "I001", "I020",
+)
 
 
 def series_label(code):
-    name = dict(MAIN_SERIES).get(code)
-    return f"{code}   {name}" if name else code
+    """'F030' -> 'F030   F30 F31 F32 F33 F34 F35 F36 F80 F82 F83' (chassis from data\\fa, issue #15)."""
+    chassis = SERIES_CHASSIS.get(code)
+    return f"{code}   {' '.join(chassis)}" if chassis else code
 
 
 def series_code(text):
-    """'G020   3/4 Series, ...' -> 'G020' (or whatever code was typed)."""
+    """'F030   F30 F31 ...' -> 'F030' (or whatever code was typed)."""
     return (text or "").strip().split(" ")[0].upper()
 
 
@@ -386,7 +365,7 @@ class OpenLauncher(tk.Tk):
                 w = ttk.Combobox(s, textvariable=v, values=contexts, state="readonly")
             elif kind == "series":            # editable: the list, or any other code typed in
                 v.set(series_label(v.get()))
-                w = ttk.Combobox(s, textvariable=v, values=[series_label(c) for c, _ in MAIN_SERIES], height=16)
+                w = ttk.Combobox(s, textvariable=v, values=[series_label(c) for c in MAIN_SERIES], height=16)
             elif kind == "uiscale":           # the choices, or a number typed in
                 v.set(esys.ui_scale_label(v.get()))
                 w = ttk.Combobox(s, textvariable=v, values=[lbl for _, lbl in esys.UI_SCALES])
@@ -402,12 +381,25 @@ class OpenLauncher(tk.Tk):
                            command=lambda k=key, t=kind: self.browse(k, t)).grid(row=r, column=2, padx=(8, 0))
             hl = ttk.Label(s, text=hlp[:1].upper() + hlp[1:], style="CardMuted.TLabel")
             hl.grid(row=r + 1, column=1, sticky="w", pady=(1, 8))
+            if key in ("series", "ista_db"):
+                hl.configure(wraplength=560, justify="left")
             if key == "ista_db":              # live: decrypted (usable) or encrypted / not a DiagDocDb
                 self.ista_status = hl
-                hl.configure(wraplength=560, justify="left")
                 v.trace_add("write", lambda *_: self._ista_status())
                 self._ista_status()
         s.columnconfigure(1, weight=1)
+
+        target = ui.card(page, padding=(22, 16))
+        target.outer.pack(fill="x", pady=(14, 0))
+        ttk.Label(target, text="E-Sys connection target", style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
+        chassis = ttk.Combobox(target, values=list(CHASSIS_TARGET), state="readonly", width=12)
+        chassis.pack(side="left")
+        target_help = ttk.Label(target, text=("Choose your chassis code" if CHASSIS_TARGET else
+                                              "No chassis list yet: Check for updates brings data\\fa"),
+                                style="CardMuted.TLabel")
+        target_help.pack(side="left", padx=(12, 0))
+        chassis.bind("<<ComboboxSelected>>",
+                     lambda _: target_help.configure(text=f"Select {target_label(CHASSIS_TARGET[chassis.get()])} in E-Sys"))
 
         o = ui.card(page, padding=(22, 16))
         o.outer.pack(fill="x", pady=(14, 0))

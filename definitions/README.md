@@ -90,7 +90,8 @@ Transferred names stay marked ` (?)`: they are E-Sys Plus's names, placed by thi
 your version. **What gets rejected** (`python ocm\untrimmed.py vet`, run after every realign or pack): a name BMW's
 own names give a field of another size in this CAFD, a name the reference gives two fields of one layout, and a
 field BMW's own package names differently in the same layout. `UNBELEGT`, `Padding*` and other reserved-bit names
-are exempt from the size rule.
+are exempt from the size rule. Where a rejected name is E-Sys Plus's name for a field BMW names otherwise, BMW's
+name is shown with "E-Sys Plus's reference names this field ..." in its comment.
 
 BMW's own names apply where a datagroup's layout matches exactly. One whose layout matches but which doesn't name
 every value code the function has here (a reserved bit that became a feature) is marked ` (?)` too. When a CAFD
@@ -103,9 +104,14 @@ as well.
 called it: BMW sometimes renamed or reused a field without moving it. `pack-caf` takes each CAFD's version from its
 file name (`cafd_<id>.caf.<version>.xml` or `<id>_<version>.xml`). Where the versions it reads name a field
 differently, every name is kept with its versions (W / X rows), and the F / V row keeps one of them (the newest
-version's). OpenLauncher 3.0.0 and v2 show that F / V name. The v3 previews give a packaged version its own name,
-any other version with that layout the nearest packaged version's, marked ` (?)`, and never lend such a field's
-name to other layouts by field. Names packed before versions were kept have none.
+version's) for launchers that don't read W / X:
+- a packaged version gets its own name, unmarked;
+- any other version with that layout gets the name of the nearest packaged version (the older one on a tie),
+  marked ` (?)`;
+- such a field never lends its name to other layouts by field.
+
+Names packed before versions were kept have none: a later pack that names such a field differently adds its own
+versions, and every other version keeps the old name, marked ` (?)`.
 
 **` (?)` everywhere means: not proven for this CAFD version, check before coding.** Besides transferred and
 borrowed untrimmed names, it marks names from `names\*.tsv`, cheat sheets and contributed definitions on versions

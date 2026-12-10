@@ -13,22 +13,37 @@ Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then show
 - **Value labels from BMW's own coding rules.** Every value still carries the rule that selects it, and it's turned into readable text. For example `wert_02 [SA5AC]` means "value 2, coded when option 5AC is fitted". `[n/a here]` means the rule never applies to your reference vehicle class.
 - **Names from the community.** `names\*.tsv` holds group, function and value names people have found: BimmerCode, screenshots, coding tables, backup diffs. Each name is keyed by CAFD id + datagroup + byte + mask, so it applies to every software version that has that function.
 - **Contributed definition XMLs and cheat sheets.** `definitions\` holds definition files and cheat sheets people have shared, including the public community cheat sheets (GPL-3.0). `names\cheatsheet\` adds BMW names from a cheat sheet whose file can't be shipped. Their names are merged in the same way. A contributed definition is also used directly when your psdzdata doesn't have that CAFD version.
-- **Untrimmed names.** `definitions\untrimmed\` holds group, function and value names (including the `aktiv` / `nicht_aktiv` labels of on/off options) for 334 CAFD ids, covering G- and F-chassis ECUs. About 100,000 functions are BMW's own names, from psdzdata old enough to still carry them (`untrimmed\bmw\`). The rest come from E-Sys Plus's reference CAFDs for newer, trimmed versions. E-Sys Plus looks those up by position, so after a setting BMW added they could land one or more settings off; they're now put back on the settings they belong to (`untrimmed\transferred\`, see [definitions/README.md](definitions/README.md#3-untrimmed-untrimmed-names)). OpenLauncher 3.0.0 shows them like BMW's own names; the next v3 marks them ` (?)`, check before coding. Names are keyed by each datagroup's exact function layout. They're used twice: built into your definition DB (Backup Editor and E-Sys), and applied by the E-Sys agent at runtime, so even CAFD versions that were never exported get named when you open them.
+- **BMW's untrimmed names.** `definitions\untrimmed\bmw\` holds BMW's own group, function and value names (including the `aktiv` / `nicht_aktiv` labels of on/off options) from psdzdata old enough to still carry them: about 100,000 functions and 257,000 values across 249 CAFD ids. They're keyed by each datagroup's exact function layout, so they apply to every software version with that layout and never land where bits moved.
+- **Names from E-Sys Plus's reference CAFDs.** E-Sys Plus shows names for newer, trimmed CAFD versions by looking them up by position in reference CAFDs of its own, so wherever BMW inserted a function, every later name lands on the wrong field. `definitions\untrimmed\transferred\` holds these names put back on the fields they belong to (`untrimmed.py realign`), for 317 CAFD ids: E-Sys 3.35.3 dumps plus Inspelning's E-Sys Plus 3.8.1 reads of every CAFD version ([discussion #9](https://github.com/shamair28/OpenCAFDMap/discussions/9)). A version gets one only where the field, all of its value codes and, for on/off flags, its coding rules and neighbouring fields match. Against BMW's own names, 99.5% agree. They're still always shown as unverified (see below).
+
+  Both kinds are used twice: built into your definition DB (Backup Editor and E-Sys), and applied by the E-Sys agent at runtime, so even CAFD versions that were never exported get named when you open them.
 - **Option titles.** FP criteria show the factory option's title (`SA5AC High-beam assistant`), from `data\sa_titles.tsv` or your own decrypted ISTA database.
 
 - **BMW-style placeholders** for everything not named yet: `<Group>_<start>_<end>_<mask>`, e.g. `PfFesMaster_9_9_255`.
 
+**A name ending in ` (?)` isn't proven for the CAFD version you have open: check it before coding.** It was found on another version, or E-Sys Plus transferred it, and the comment says which. Names without the mark are BMW's own for that layout, rows scoped to that version (`names\versioned\`, a definition made from that version), or your own `my_names.tsv`.
+
 Everything above ships with the repo, so a fresh install sees every shared name. Only your private `my_names.tsv` and cheat sheets you add yourself stay local.
 
-### Coverage
+### E-Sys connection targets and coverage
+
+Use the target table or the chassis lookup in OpenLauncher Settings to find your **E-Sys connection target**.
+For example, **F80, F82, F83 and F87 use F020** (also written `F20`).
+
+The coverage bars below count CAFD ids by **main series**, not by E-Sys connection target: those with BMW's
+own names, those with only E-Sys Plus's names (shown with ` (?)`, check before coding), and the rest, which
+OpenLauncher names itself. A CAFD id counts when some of its functions are named, so this isn't the coverage of
+every ECU or function on your car. For an F82's GHAS (`000007C3`), version 019.000.000 has names of its own
+(`names\versioned\GHAS.tsv`).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.svg">
-  <img src="docs/images/coverage-light.svg" alt="Coding names by chassis: every CAFD is named, with BMW's own names where they exist, E-Sys Plus names marked (?) and dynamically calculated names for the rest. Share of CAFD ids with BMW's own names + with E-Sys Plus names only: G-chassis 36% + 48% (J029 Supra 37% + 57%, G038 5 Series long (China) 43% + 51%, G030 5/6 Series, M5 44% + 49%, G008 iX3 37% + 56%, G015 8 Series 37% + 56%, G011 7 Series (G11/G12) 46% + 45%, G001 X3, X4 37% + 54%, G042 2 Series Coupé, M2 26% + 65%, G029 Z4 33% + 57%, G007 X7 36% + 50%, G005 X5, X6, X5 M 35% + 51%, G020 3/4 Series, i4, M3/M4 26% + 59%, U006 2 Series Active Tourer (U06) 0% + 75%, G070 7 Series (G70) 0% + 57%, G060 5 Series (G60) 0% + 43%); F-chassis 68% + 28% (F025 X3/X4 F25/F26 78% + 20%, F001 7 Series F01/F02 83% + 15%, F010 5/6 Series F10-F13, M5/M6 80% + 17%, F030 3/4 Series F30-F36, M3/M4 56% + 38%, F040 1 Series F40, 2 Gran Coupé 33% + 61%, F015 X5/X6 F15/F16, X5 M/X6 M 71% + 23%, F020 1/2 Series F20-F23, M2 51% + 42%, F056 MINI F54-F60 59% + 33%, F045 2 Active/Gran Tourer 64% + 27%)" width="760">
+  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis, including F82 under F020, followed by CAFD name coverage by main series: G-chassis 36% of CAFD ids with BMW's own names plus 48% with E-Sys Plus names, F-chassis 68% plus 28%." width="760">
 </picture>
 
 Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 109 of 195 CAFD ids (56%) have BMW's own names and 43 more (22%) E-Sys Plus names.
 
-OpenLauncher works with any main series: set it in OpenLauncher. Most current CAFD versions are newer than the last psdzdata that carried names, so most names there come from E-Sys Plus's reference CAFDs (above); across every G020 CAFD version, about 56% of functions carry such a name and 0.5% BMW's own. OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
+OpenLauncher works with any CAFD/FP main series: set it under **Main series** in Settings. That's the main series in the CAFDs' vehicle profile (F030 for an F82), not the E-Sys connection target (F020 for an F82). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ### Before / after
 The same BDC NCD (CAFD 00007083) in E-Sys's FDL-Editor, first in stock E-Sys, then in E-Sys started from OpenLauncher:
@@ -59,8 +74,8 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 
 ## Quick start
 1. Open **OpenLauncher** (the shortcut, or `OpenLauncher.bat`).
-2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **main series** (`G020` covers G20/G21/G22/G23/G26/G28/G8x). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
-3. Press **Start E-Sys with Open CAFD Map**, connect or open your coding data as usual, and open a CAFD: the tree shows names and labels. No build needed.
+2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **Main series** of your car's CAFDs (`F030` for an F82; the dropdown lists the chassis in each). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
+3. Use the **E-Sys connection target** lookup in Settings to find the target for your chassis (for example, `F020` for F82). Press **Start E-Sys with Open CAFD Map**, select the target in E-Sys when connecting, and open a CAFD. The tree shows names and labels without a full build.
    - The first start reads your psdzdata's FA→FP mapping once (about 20 seconds) so option codes like `SA5AC` show up.
    - A CAFD opened for the first time shows BMW's untrimmed names straight away. Within a few seconds its full definition is built in the background (every shared name, value labels from the coding rules, your `my_names.tsv`) and the tree updates by itself. Later opens are instant.
 4. You don't need **Build definitions**: E-Sys builds each CAFD's definition when you open it, and the **BimmerCode Backup Editor** builds definitions for just the CAFDs in your backups (usually under a minute). A full build (half an hour or more) is only for the command-line search tools.
