@@ -28,7 +28,7 @@ Everything above ships with the repo, so a fresh install sees every shared name.
 ### E-Sys connection targets and coverage
 
 Use the target table or the chassis lookup in OpenLauncher Settings to find your **E-Sys connection target**.
-For example, **F80, F82, F83 and F87 use F020** (also written `F20`).
+For example, **F80, F82, F83 and F87 use F020**.
 
 The coverage bars below count CAFD ids by **main series**, not by E-Sys connection target: those with BMW's
 own names, those with only E-Sys Plus's names (shown with ` (?)`, check before coding), and the rest, which
@@ -38,12 +38,12 @@ every ECU or function on your car. For an F82's GHAS (`000007C3`), version 019.0
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.svg">
-  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis, including F82 under F020, followed by CAFD name coverage by main series: G-chassis 36% of CAFD ids with BMW's own names plus 48% with E-Sys Plus names, F-chassis 68% plus 28%." width="760">
+  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis followed by CAFD name coverage by main series." width="760">
 </picture>
 
 Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 109 of 195 CAFD ids (56%) have BMW's own names and 43 more (22%) E-Sys Plus names.
 
-OpenLauncher works with any CAFD/FP main series: set it under **Main series** in Settings. That's the main series in the CAFDs' vehicle profile (F030 for an F82), not the E-Sys connection target (F020 for an F82). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
+OpenLauncher works with any CAFD/FP main series: set it under **Main series** in Settings. Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ### Before / after
 The same BDC NCD (CAFD 00007083) in E-Sys's FDL-Editor, first in stock E-Sys, then in E-Sys started from OpenLauncher:
@@ -74,7 +74,7 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 
 ## Quick start
 1. Open **OpenLauncher** (the shortcut, or `OpenLauncher.bat`).
-2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **Main series** of your car's CAFDs (`F030` for an F82; the dropdown lists the chassis in each). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
+2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **Main series** of your car's CAFDs (`F020` for an F82; the dropdown lists the chassis in each). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
 3. Use the **E-Sys connection target** lookup in Settings to find the target for your chassis (for example, `F020` for F82). Press **Start E-Sys with Open CAFD Map**, select the target in E-Sys when connecting, and open a CAFD. The tree shows names and labels without a full build.
    - The first start reads your psdzdata's FA→FP mapping once (about 20 seconds) so option codes like `SA5AC` show up.
    - A CAFD opened for the first time shows BMW's untrimmed names straight away. Within a few seconds its full definition is built in the background (every shared name, value labels from the coding rules, your `my_names.tsv`) and the tree updates by itself. Later opens are instant.
