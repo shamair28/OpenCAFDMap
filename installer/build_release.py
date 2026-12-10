@@ -14,7 +14,8 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
-SKIP = (".github/", "installer/", ".gitattributes", ".gitignore")  # not needed in an install
+SKIP = (".github/", "installer/", ".gitattributes", ".gitignore",  # not needed in an install
+        "lib/nashorn/")   # only E-Sys on Java 15+ needs it: downloaded on first use (ocm/esys.py ensure_nashorn)
 
 
 def main():

@@ -5,7 +5,12 @@ it with OpenJDK's standalone Nashorn instead (`org.openjdk.nashorn.tools.Shell`,
 E-Sys on Java 8-14 keeps using the JRE's own Nashorn; this folder isn't used there. Java 15+ is experimental: OpenLauncher only
 starts it with Settings > Options > "Experimental: E-Sys 26.x (Java 17)" on.
 
-The jars below are shipped here unchanged from Maven Central (`https://repo1.maven.org/maven2/`); their SHA-1s match
+**Release installs don't include this folder** (only E-Sys on Java 15+ needs it). The first time OpenLauncher starts
+such an E-Sys, it downloads the jars and licence texts from this folder at commit `882bca9`
+(`ocm/esys.py` NASHORN_COMMIT) into `workspace\lib\nashorn\`, checking each file's SHA-256 (NASHORN_FILES). Git
+clones use this folder directly. If you replace a file here, update NASHORN_COMMIT and NASHORN_FILES too.
+
+The jars below are kept here unchanged from Maven Central (`https://repo1.maven.org/maven2/`); their SHA-1s match
 Maven Central's `.sha1` files. To update them, replace the files and this table together.
 
 | File | Maven coordinates | Bytes | SHA-1 |

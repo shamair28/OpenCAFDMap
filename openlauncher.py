@@ -416,7 +416,8 @@ class OpenLauncher(tk.Tk):
         self.experimental17 = tk.BooleanVar(value=bool(self.cfg.get("experimental_java17")))
         ttk.Checkbutton(o, text=esys.EXPERIMENTAL_LABEL, variable=self.experimental17,
                         style="Card.TCheckbutton").pack(anchor="w", pady=(2, 0))
-        ttk.Label(o, text="Starts E-Sys versions on Java 17 with the standalone Nashorn (lib\\nashorn), Apply buttons "
+        ttk.Label(o, text="Starts E-Sys versions on Java 17 with OpenJDK's standalone Nashorn (downloaded once from the "
+                          "Open CAFD Map repository when such an E-Sys is first started), Apply buttons "
                           "included. Tested on 26.04: labels, on-demand definitions, Cheat Sheet Apply, Build definitions. "
                           "Not yet: FA Helper, DTC and FA/SVT backup with a car.", style="CardMuted.TLabel",
                   wraplength=620, justify="left").pack(anchor="w", padx=(22, 0), pady=(0, 4))
@@ -937,6 +938,7 @@ class OpenLauncher(tk.Tk):
 
         def work():
             try:
+                esys.check_java(cfg["esys_dir"], cfg, self.q.put)   # Java 15+: downloads the standalone Nashorn once
                 if esys.option(cfg, "launch_labels"):
                     esys.prepare(cfg, self.q.put)       # FA->FP mapping for option-code labels (first start only)
                 d = cfg["esys_dir"]

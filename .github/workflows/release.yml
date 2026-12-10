@@ -78,11 +78,23 @@ jobs:
           and run it with the environment variable OCM_SETUP_TAG=$TAG set, or extract OpenCAFDMap.zip and run OpenLauncher.bat.
           EOF
               ;;
+            v3.*.*.*)
+              # a side build (e.g. v3.0.1.1): a pre-release that no launcher offers or updates to (updater.TAG_RE
+              # and setup only take v3.x.y[-pre]); installed by hand from its OpenCAFDMap.zip
+              assets="dist/OpenCAFDMap.zip dist/OpenCAFDMap.zip.sha256"
+              title="OpenLauncher $TAG"
+              extra="--prerelease --latest=false"
+              cat > notes.md <<EOF
+          ## Side build - not offered by OpenLauncher's updates
+          **Install by hand:** close OpenLauncher and E-Sys, download OpenCAFDMap.zip below and extract it over your
+          OpenLauncher folder (default %LOCALAPPDATA%\\OpenCAFDMap), then start OpenLauncher. Your workspace and settings are kept.
+          EOF
+              ;;
             v3.*)
               title="OpenLauncher $TAG"
               extra="--latest"
               install_notes > notes.md ;;
             *)
-              echo "unexpected tag $TAG: v3.x.y, v3.x.y-rc.N or v2.x.y" >&2; exit 1 ;;
+              echo "unexpected tag $TAG: v3.x.y, v3.x.y-rc.N, v3.x.y.z (side build) or v2.x.y" >&2; exit 1 ;;
           esac
           gh release create "$TAG" $assets --title "$title" --notes-file notes.md --generate-notes $extra
