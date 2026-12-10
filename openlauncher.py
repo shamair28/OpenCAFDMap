@@ -569,9 +569,17 @@ class OpenLauncher(tk.Tk):
 
         def work():
             try:
-                if updater.update(self.cfg, self.q.put) and os.path.exists(config.paths().db):
-                    self.q.put("== Applying the new names to your definitions")
-                    pipeline.build(self.q.put, full=False)
+                if updater.update(self.cfg, self.q.put):
+                    P = config.paths()
+                    done = []
+                    if os.path.exists(P.db):
+                        self.q.put("== Applying the new names to your definitions")
+                        pipeline.build(self.q.put, full=False)   # also relabels this series' on-demand CAFDs
+                        done.append(P.cfg["series"])
+                    # definitions made on demand are never remade by themselves: without this they keep the
+                    # names they were first made with (issue #7)
+                    pipeline.relabel_on_demand(self.q.put, [s for s in pipeline.on_demand_series(P)
+                                                            if s not in done])
                 self.q.put(lambda: self.set_update_state("current", updater.installed().get("version")))
             except (updater.UpdateError, pipeline.StepFailed) as e:
                 self.q.put(f"UPDATE FAILED: {e}")

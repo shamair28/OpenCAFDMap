@@ -68,11 +68,29 @@ def build(out, full=True):
         _py("build_defdb.py", ["--relabel"], out)
     out("== Exporting E-Sys definitions")
     _py("export_defs.py", [], out)
-    rdir = os.path.join(P.workspace, "runtime_cafd", P.cfg["series"])
-    if os.path.isdir(rdir) and any(n.endswith(".xml.gz") for n in os.listdir(rdir)):
-        out("== Relabelling the CAFDs E-Sys labelled on demand")
-        _py("runtime_defs.py", ["--all"], out)
+    if P.cfg["series"] in on_demand_series(P):
+        relabel_on_demand(out, [P.cfg["series"]])
     out("Done.")
+
+
+def on_demand_series(P=None):
+    """The main series with CAFDs E-Sys labelled on demand (workspace\\runtime_cafd\\<series>\\*.xml.gz)."""
+    P = P or config.paths()
+    root = os.path.join(P.workspace, "runtime_cafd")
+    if not os.path.isdir(root):
+        return []
+    return sorted(s for s in os.listdir(root)
+                  if os.path.isdir(os.path.join(root, s))
+                  and any(n.endswith(".xml.gz") for n in os.listdir(os.path.join(root, s))))
+
+
+def relabel_on_demand(out, series):
+    """Rebuild the definitions E-Sys made on demand (runtime_defs.py) for these main series. They are only made when a
+    CAFD has none yet, so without this they keep the names they were first made with, also after a names update
+    without a definition DB (issue #7)."""
+    for s in series:
+        out(f"== Relabelling the {s} CAFDs E-Sys labelled on demand")
+        _py("runtime_defs.py", ["--all", "--series", s], out)
 
 
 def check(out):

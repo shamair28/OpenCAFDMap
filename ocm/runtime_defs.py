@@ -8,7 +8,9 @@ names\*.tsv, BMW untrimmed names, contributed definitions, cheat sheets, my_name
 CAFD_<id>_<ver>.xml to the workspace's definitions folder. The agent then relabels the open tree.
 
     python ocm\runtime_defs.py <cafd_*.xml.gz> ...   build definitions for these CAFDs
-    python ocm\runtime_defs.py --all                 rebuild every CAFD in runtime_cafd (after Apply names)
+    python ocm\runtime_defs.py --all                 rebuild every CAFD in runtime_cafd (after Apply names and
+                                                     definitions updates)
+    python ocm\runtime_defs.py --all --series F030   the same for another main series' runtime_cafd\F030
     python ocm\runtime_defs.py --prepare             FA->FP mapping (option-code labels) + FP_<series>.xml,
                                                      run by OpenLauncher before E-Sys starts
     python ocm\runtime_defs.py --prepare --series F030 [--esys-dir <dir>]
@@ -91,7 +93,7 @@ def main():
     ap.add_argument("files", nargs="*")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--prepare", action="store_true")
-    ap.add_argument("--series", help="main series other than the configured one (with --prepare)")
+    ap.add_argument("--series", help="main series other than the configured one (with --prepare or --all)")
     ap.add_argument("--esys-dir", help="E-Sys to decrypt with (default: the configured one)")
     o = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
