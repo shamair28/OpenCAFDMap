@@ -701,8 +701,10 @@ def apply_untrimmed(con, folder):
     """)
     present = {r[0] for r in con.execute("SELECT DISTINCT cafd_id FROM cafd")}
     ids = sorted({os.path.basename(p)[:8].upper() for p in files + tfiles} & present)
-    fidx, tidx, vidx = {}, {}, {}
+    fidx, tidx, vidx, ridx = {}, {}, {}, {}
     for cid in ids:
+        if tdir:
+            ridx[cid] = U.rejected_names(cid, os.path.join(tdir, "rejected"))
         for t, d in ((0, gdir), (1, tdir)):
             groups, fallback = U.load(cid, d)
             con.executemany("INSERT INTO u_g VALUES(?,?,?,?,?)", [(cid, a, "*", n, t) for a, n in fallback.items()]
@@ -766,6 +768,7 @@ def apply_untrimmed(con, folder):
     """.replace("@KEEP@", KEEP_COMMENT).replace("@MARK@", sql_text(U.UNVERIFIED)).replace("@VALUES_NOTE@", sql_text(U.VALUES_NOTE))
        .replace("@TRANSFER_NOTE@", sql_text(U.TRANSFER_NOTE)))
     nv = apply_untrimmed_versions(con, vidx)
+    apply_esysplus_notes(con, ridx)
     apply_transferred(con, tidx)
     apply_untrimmed_fields(con, fidx)
     mark = sql_text(U.UNVERIFIED)
@@ -825,6 +828,28 @@ def apply_untrimmed_versions(con, vidx):
     con.executemany("UPDATE func SET name=?, comment=? WHERE pk=?", fupd)
     con.executemany("UPDATE val SET label=? WHERE pk=?", vupd)
     return len(fupd), near_n
+
+
+def apply_esysplus_notes(con, ridx):
+    """Where BMW's own name for a field won over E-Sys Plus's realigned one (vet rejected it), say what E-Sys Plus
+    calls it in the comment (untrimmed.ESYSPLUS_NAME_NOTE): usually the same setting under another BMW name, which
+    helps finding it from a cheat sheet or another tool. -> functions noted"""
+    import untrimmed as U
+    upd = []
+    for cid, rej in ridx.items():
+        if not rej:
+            continue
+        for fpk, addr, h, st, en, mk, cmt in con.execute(
+                "SELECT f.pk, f.address, h.hash, f.start, f.end, f.mask, f.comment FROM func f "
+                "JOIN cafd c ON c.pk=f.cafd_pk JOIN dg_hash h ON h.dg_pk=f.dg_pk "
+                "WHERE c.cafd_id=? AND f.name_source='untrimmed'", (cid,)).fetchall():
+            other = rej.get((addr, h, (st, en, U.norm_mask(mk))))
+            if other:
+                note = U.ESYSPLUS_NAME_NOTE.format(other)
+                if note not in (cmt or ""):
+                    upd.append((" | ".join(x for x in (cmt, note) if x), fpk))
+    con.executemany("UPDATE func SET comment=? WHERE pk=?", upd)
+    return len(upd)
 
 
 def strip_unverified_note(comment):

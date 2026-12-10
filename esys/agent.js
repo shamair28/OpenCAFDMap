@@ -211,9 +211,24 @@
       var f = dir ? new File(new File(dir, "bmw"), cafId + ".tsv.gz") : null;
       var tf = dir ? new File(new File(dir, "transferred"), cafId + ".tsv.gz") : null;
       if ((f && f.exists()) || (tf && tf.exists())) {
-        res = { groups: {}, tgroups: {}, fallback: {} };
+        res = { groups: {}, tgroups: {}, fallback: {}, rejected: {} };
         if (f.exists()) readPack(f, res.groups, res.fallback);
         if (tf.exists()) readPack(tf, res.tgroups, res.fallback);   // BMW's own group names come first
+        // E-Sys Plus names vet rejected because BMW's own name for that very field differs (untrimmed.rejected_names):
+        // "addr|hash" -> {"start|end|mask": E-Sys Plus's name}, shown in the comment of BMW's name
+        var rf = new File(new File(new File(dir, "transferred"), "rejected"), cafId + ".tsv.gz");
+        if (rf.exists()) {
+          var rr = new java.io.BufferedReader(new java.io.InputStreamReader(
+            new java.util.zip.GZIPInputStream(new java.io.FileInputStream(rf)), "UTF-8"));
+          var rl;
+          while ((rl = rr.readLine()) !== null) {
+            var rp = String(rl).split("\t");
+            if (rp[0] !== "F" || !rp[8] || rp[8].indexOf(REJECTED_DIFFERS) !== 0) continue;
+            var rk = rp[1] + "|" + rp[2];
+            (res.rejected[rk] || (res.rejected[rk] = {}))[rp[3] + "|" + rp[4] + "|" + rp[5]] = rp[7];
+          }
+          rr.close();
+        }
         // field indexes: "addr|start|end|mask" -> [{n: name, v: {hex: value name}}], one per layout:
         // res.pos (BMW's own names, field fallback below) and res.tpos (realigned transferred names)
         var fieldIndex = function (groups) {
@@ -278,6 +293,9 @@
   // BMW's own name for CAFD version ver of a field that versions with the same layout name differently
   // (bmw/ W / X rows; same rule as ocm/untrimmed.py pick): a packaged version gets its own name, any other the
   // nearest packaged version's (the older one on a tie), unproven. -> {n, proven, near}
+  // = untrimmed.DIFFERS / ESYSPLUS_NAME_NOTE
+  var REJECTED_DIFFERS = "BMW's own name for this field in this layout is ";
+  function esysPlusNameNote(name) { return "E-Sys Plus's reference names this field " + name; }
   // = untrimmed.versions_note
   function versionsNote(near) {
     return "BMW names this field differently in other versions with the same layout; this name is from "
@@ -523,12 +541,14 @@
       }
 
       var uG = null, tG = null;     // tG: transferred names realign decided for exactly this layout
+      var uRej = null;              // E-Sys Plus names BMW's own replaced in this layout
       if (uPack) {
         var uFns = dg.getFunction();
         if (uFns && uFns.size() > 0) {
           var uH = addr + "|" + layoutHash(uFns);
           uG = uPack.groups[uH] || null;
           tG = uPack.tgroups[uH] || null;
+          uRej = (uPack.rejected && uPack.rejected[uH]) || null;
         }
         if (isPlaceholder(dg.getName())) {
           var uGName = (uG && uG.G) || (tG && tG.G) || uPack.fallback[addr];
@@ -603,6 +623,7 @@
               if (!vOk) addNote(VALUES_NOTE);
               if (!vPick.proven) addNote(versionsNote(vPick.near));
             }
+            if (uRej && uRej[uKey]) addNote(esysPlusNameNote(uRej[uKey]));
             untrimmedHits++;
           } else if (tG && !(uG && uG.F[uKey]) && isPlaceholder(fn.getName())) {
             // a layout realign decided (ocm/untrimmed.py): its name for this field, or none

@@ -339,6 +339,21 @@ def save_index(cid, data, folder=None):
     return len(rows)
 
 
+DIFFERS = "BMW's own name for this field in this layout is "   # vet's reason when BMW names the same field otherwise
+ESYSPLUS_NAME_NOTE = "E-Sys Plus's reference names this field {}"
+
+
+def rejected_names(cid, folder=None):
+    """{(address, layout hash, (start, end, mask)): E-Sys Plus's name} for the realigned names vet rejected because
+    BMW's own name for that very field differs. The build and the agent show it in the comment of BMW's name
+    (ESYSPLUS_NAME_NOTE): mostly the same setting under another BMW name (FZG_CHECK_* / CBS_*_FZG_CHECK_DEPEND)."""
+    out = {}
+    for kind, a, h, st, en, mk, _vh, name, reason in load_rejected(cid, folder):
+        if kind == "F" and reason.startswith(DIFFERS) and st.isdigit() and en.isdigit():
+            out[(a, h, (int(st), int(en), mk))] = name
+    return out
+
+
 def load_rejected(cid, folder=None):
     folder = folder or REJECTED_DIR
     p = os.path.join(folder, f"{cid.upper()}.tsv.gz")
@@ -617,7 +632,7 @@ def vet_rows(bmw, transferred):
                 if nu in own:
                     same.add(key)
                 else:
-                    bad[key] = "BMW's own name for this field in this layout is " + " / ".join(sorted(own.values()))
+                    bad[key] = DIFFERS + " / ".join(sorted(own.values()))
             elif NOT_A_NAME.match(n):
                 continue                            # reserved bits come in every size
             elif anchor.get((a, nu)) and shape(*k) not in anchor[(a, nu)]:

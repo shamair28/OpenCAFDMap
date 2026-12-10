@@ -90,7 +90,8 @@ Transferred names stay marked ` (?)`: they are E-Sys Plus's names, placed by thi
 your version. **What gets rejected** (`python ocm\untrimmed.py vet`, run after every realign or pack): a name BMW's
 own names give a field of another size in this CAFD, a name the reference gives two fields of one layout, and a
 field BMW's own package names differently in the same layout. `UNBELEGT`, `Padding*` and other reserved-bit names
-are exempt from the size rule.
+are exempt from the size rule. Where a rejected name is E-Sys Plus's name for a field BMW names otherwise, BMW's
+name is shown with "E-Sys Plus's reference names this field ..." in its comment.
 
 BMW's own names apply where a datagroup's layout matches exactly. One whose layout matches but which doesn't name
 every value code the function has here (a reserved bit that became a feature) is marked ` (?)` too. When a CAFD

@@ -612,3 +612,24 @@ class SystemGroups(unittest.TestCase):
         quiet(B.native_names, self.con, self.tmp)
         quiet(B.protect_system, self.con)
         self.assertEqual(self.names(cpk)["3455"], (None, None, "3455_B0_FF"))
+
+
+class EsysPlusNameNote(unittest.TestCase):
+    """A realigned E-Sys Plus name vet rejected because BMW's own name for that field differs shows in the comment of
+    BMW's name (untrimmed.rejected_names, build_defdb.apply_esysplus_notes)."""
+    setUp, tearDown = ApplyUntrimmed.setUp, ApplyUntrimmed.tearDown
+    add_cafd, names = ApplyUntrimmed.add_cafd, ApplyUntrimmed.names
+
+    def test_rejected_name_in_the_comment(self):
+        key, _g = pack_group(PACKED, PACKED)
+        rej = os.path.join(self.tmp, "transferred", "rejected")
+        rows = [("F", "3000", key[1], 4, 4, "00000001b", "", "US_GEARBOX_SWITCH", U.DIFFERS + "AGS_US"),
+                ("F", "3000", key[1], 3, 3, "00000001b", "", "OTHER_SIZE", "BMW's own X is a field of another size")]
+        quiet(U.save_rejected, CID, rows, rej)
+        self.assertEqual(U.rejected_names(CID, rej), {("3000", key[1], (4, 4, "00000001b")): "US_GEARBOX_SWITCH"})
+        cpk = self.add_cafd([(s, e, m, list(v)) for s, e, m, _, v in PACKED], "008_044_021")
+        quiet(B.apply_untrimmed, self.con, self.tmp)
+        cmt = dict(self.con.execute("SELECT start || '/' || mask, comment FROM func WHERE cafd_pk=?", (cpk,)).fetchall())
+        self.assertEqual(self.names(cpk)[(4, 4, "00000001b")][0], "AGS_US")          # BMW's own name stays
+        self.assertIn(U.ESYSPLUS_NAME_NOTE.format("US_GEARBOX_SWITCH"), cmt["4/00000001b"])
+        self.assertNotIn("OTHER_SIZE", cmt["3/00000001b"] or "")                       # another reason: no note
