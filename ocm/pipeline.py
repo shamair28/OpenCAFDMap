@@ -91,7 +91,12 @@ STAMP = "definitions_made_with.json"
 
 def current_stamp():
     import defs_manifest  # noqa: E402  (only needed here)
-    return {"launcher": config.app_version() or "", "definitions": defs_manifest.load().get("version") or ""}
+    try:   # VERSION is added by installer/build_release.py; a source checkout has none
+        with open(os.path.join(config.ROOT, "VERSION"), encoding="utf-8") as f:
+            launcher = f.read().strip().lstrip("v")
+    except OSError:
+        launcher = ""
+    return {"launcher": launcher, "definitions": defs_manifest.load().get("version") or ""}
 
 
 def load_stamp(P):

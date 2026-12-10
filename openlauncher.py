@@ -267,7 +267,9 @@ class OpenLauncher(tk.Tk):
         names to the definitions you already have, so nobody has to remember Apply names."""
         if self.busy or not pipeline.needs_refresh():
             return
-        self._lock(True)
+        self.busy = True
+        for w in self.btns + [self.btn_esys]:
+            w.state(["disabled"])
         self.write("Your definitions were made by another OpenLauncher or definitions version: applying the "
                    "installed names to them (Start E-Sys is available again when this is done)")
 
