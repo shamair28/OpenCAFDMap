@@ -41,6 +41,24 @@ class OnDemandRelabel(unittest.TestCase):
                          [("runtime_defs.py", ["--all", "--series", "G001"]),
                           ("runtime_defs.py", ["--all", "--series", "G020"])])
 
+    def _apply_names(self):
+        P = types.SimpleNamespace(workspace=self.tmp.name, db=os.path.join(self.tmp.name, "cafd_defs_G020.sqlite"),
+                                  cfg={"series": "G020"})
+        lines = []
+        with mock.patch.object(pipeline.config, "paths", return_value=P), mock.patch.object(pipeline, "_py") as py:
+            pipeline.build(lines.append, full=False)
+        return [c.args[:2] for c in py.call_args_list], lines
+
+    def test_apply_names_without_db_relabels_on_demand(self):
+        self._cafd("G001")
+        calls, _ = self._apply_names()
+        self.assertEqual(calls, [("runtime_defs.py", ["--all", "--series", "G001"])])
+
+    def test_apply_names_without_db_or_on_demand_cafds(self):
+        calls, lines = self._apply_names()
+        self.assertEqual(calls, [])
+        self.assertTrue(any(ln.startswith("Nothing to apply names to yet") for ln in lines))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,15 @@ def cheats(P, out):
 
 def build(out, full=True):
     P = config.paths()
+    if not full and not os.path.exists(P.db):
+        # Apply names without a full build: only the definitions E-Sys made on demand exist, so rebuild those
+        series = on_demand_series(P)
+        if series:
+            relabel_on_demand(out, series)
+        else:
+            out("Nothing to apply names to yet: open a CAFD in E-Sys started by OpenLauncher first.")
+        out("Done.")
+        return
     if full:
         decrypt(P, out)
         out("== Building the definition DB (includes the names files)")
