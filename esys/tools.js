@@ -22,7 +22,16 @@
   var CAF_DIR = System.getProperty("ocm.cafdir") ? String(System.getProperty("ocm.cafdir")) : null;
 
   // ------------------------------------------------------------------ E-Sys plumbing
-  function cls(name) { try { return java.lang.Class.forName(name); } catch (e) { return null; } }
+  // E-Sys classes that moved between versions: the name our scripts use -> where newer E-Sys has it (26.04 moved its
+  // GUI controllers and tree nodes into packages of their own). cls() tries the name as given, then the new one.
+  var MOVED = {
+    "com.bmw.esys.gui.control.EsysController": "com.bmw.esys.gui.control.guicontroller.EsysGUIController",
+    "com.bmw.esys.gui.fdl.Fdl1TreeNode": "com.bmw.esys.gui.fdl.model.Fdl1TreeNode"
+  };
+  function cls(name) {
+    try { return java.lang.Class.forName(name); } catch (e) {}
+    try { return MOVED[name] ? java.lang.Class.forName(MOVED[name]) : null; } catch (e2) { return null; }
+  }
 
   function field(obj, clazz, name) {
     var f = clazz.getDeclaredField(name);
@@ -469,10 +478,13 @@
   var TESTED = String(System.getProperty("ocm.testedEsys") || "25.").split(",").some(function (p) {
     return p && ESYS_VER.indexOf(p) === 0;
   });
-  var TRY = String(System.getProperty("ocm.tryUntested")) === "1";
+  // an experimental Java 17 E-Sys (OpenLauncher > Settings > Experimental: E-Sys 26.x) was opted into, Apply included
+  var EXPERIMENTAL = String(System.getProperty("ocm.experimental")) === "1";
+  var TRY = String(System.getProperty("ocm.tryUntested")) === "1" || EXPERIMENTAL;
   var cheat = null;
   if (!TESTED) log("Cheat Sheet window on untested E-Sys " + (ESYS_VER || "(unknown version)") + ": Apply "
-                   + (TRY ? "enabled (Try anyway)" : "off (enable Try anyway in OpenLauncher)"));
+                   + (EXPERIMENTAL ? "enabled (experimental E-Sys 26.x support)"
+                      : TRY ? "enabled (Try anyway)" : "off (enable Try anyway in OpenLauncher)"));
   try {
     var CONTRIB = System.getProperty("ocm.contrib") ? String(System.getProperty("ocm.contrib")) : null;
     cheat = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "cheatsheet.js").getPath())({
@@ -678,5 +690,5 @@
     if (cheat) cheat.tick();
   }
 
-  return { tick: tick, compare: compare, writeDiff: writeDiff };
+  return { tick: tick, compare: compare, writeDiff: writeDiff, cheat: function () { return cheat; } };
 });

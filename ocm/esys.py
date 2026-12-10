@@ -99,22 +99,70 @@ def esys_version(esys_dir):
 
 
 def nashorn_options(esys_dir):
-    """-Dnashorn.args only where the JRE knows the flag (Java 11-14); Java 8 refuses to start with it."""
-    return ["-Dnashorn.args=--no-deprecation-warning"] if java_major(esys_dir) >= 11 else []
+    """-Dnashorn.args only where the JRE's own Nashorn knows the flag (Java 11-14); Java 8 refuses to start with it,
+    and the standalone Nashorn (Java 15+) doesn't warn."""
+    return ["-Dnashorn.args=--no-deprecation-warning"] if 11 <= java_major(esys_dir) <= NASHORN_LAST else []
 
 
-def check_java(esys_dir):
+# Java 15+ (E-Sys 26.04: Java 17) has no Nashorn of its own: OpenJDK's standalone Nashorn (nashorn-core + its ASM
+# jars) runs our scripts instead, from lib\nashorn\, put ahead of E-Sys's classpath.
+NASHORN_DIR = os.path.join(config.ROOT, "lib", "nashorn")
+STANDALONE_SHELL = "org.openjdk.nashorn.tools.Shell"
+
+
+def nashorn_jars():
+    jars = sorted(os.path.join(NASHORN_DIR, f) for f in (os.listdir(NASHORN_DIR) if os.path.isdir(NASHORN_DIR) else [])
+                  if f.lower().endswith(".jar") and not f.lower().endswith("-sources.jar"))
+    return jars if any(os.path.basename(j).startswith("nashorn-core-") for j in jars) else []
+
+
+def script_runner(esys_dir):
+    """(main class, classpath entries put first) that run our JavaScript on this E-Sys's Java."""
+    if java_major(esys_dir) <= NASHORN_LAST:
+        return "jdk.nashorn.tools.Shell", []
+    return STANDALONE_SHELL, nashorn_jars()
+
+
+EXPERIMENTAL_LABEL = "Experimental: E-Sys 26.x (Java 17)"
+
+
+def experimental(cfg=None):
+    """Settings > Options > Experimental: E-Sys 26.x (Java 17)."""
+    return bool((cfg if cfg is not None else config.load()).get("experimental_java17"))
+
+
+def check_java(esys_dir, cfg=None):
+    """The E-Sys's Java major version, or SystemExit with the reason it can't be started. Java 15+ (no Nashorn of
+    its own) is experimental: only with the setting on and the standalone Nashorn in lib\\nashorn."""
     j = java_major(esys_dir)
     if j > NASHORN_LAST:
-        raise SystemExit(f"This E-Sys ({esys_version(esys_dir) or 'unknown version'}) uses Java {j}. OpenLauncher "
-                         f"starts E-Sys through Java's JavaScript runner, which only exists up to Java {NASHORN_LAST}, "
-                         "so this E-Sys version is not supported yet.")
+        ver = esys_version(esys_dir) or "unknown version"
+        if not experimental(cfg):
+            raise SystemExit(f"This E-Sys ({ver}) uses Java {j}. OpenLauncher's support for it is experimental: turn "
+                             f"on Settings > Options > \"{EXPERIMENTAL_LABEL}\" to try it.")
+        if not nashorn_jars():
+            raise SystemExit(f"This E-Sys ({ver}) uses Java {j}, which has no JavaScript runner of its own (Java's "
+                             f"Nashorn ends with Java {NASHORN_LAST}), and the standalone Nashorn isn't in {NASHORN_DIR}.")
     return j
+
+
+def module_options(spec):
+    """E-Sys.bat's Java module options (--add-opens ...), which a Java 9+ E-Sys needs for its own reflection."""
+    out, opts = [], spec["vm_options"]
+    for i, o in enumerate(opts):
+        if o in KEEP_WITH_VALUE and i + 1 < len(opts):
+            out += [o, opts[i + 1]]
+        elif o.split("=", 1)[0] in KEEP_WITH_VALUE and "=" in o:
+            out.append(o)
+    return out
 
 
 # ------------------------------------------------------------------ E-Sys.bat
 _VAR = re.compile(r"%([^%\s]+?)%")
 KEEP_PREFIXES = ("-X", "-D")                       # VM options taken from E-Sys.bat; everything else is dropped
+# Java 9+ module options E-Sys needs for its own reflection (E-Sys 26.04: --add-opens java.base/java.lang=ALL-UNNAMED).
+# They take their value as the next token (or after '='); kept as given.
+KEEP_WITH_VALUE = ("--add-opens", "--add-exports", "--add-modules", "--add-reads", "--enable-native-access")
 
 
 def _expand(s, env, esys_dir):
@@ -168,7 +216,13 @@ def parse_bat(esys_dir):
                     cp = rest[k + 1].split(";")
                     k += 2
                     continue
-                if t.startswith("-splash:"):
+                if t in KEEP_WITH_VALUE and k + 1 < len(rest):
+                    opts += [t, rest[k + 1]]
+                    k += 2
+                    continue
+                if t.split("=", 1)[0] in KEEP_WITH_VALUE:
+                    opts.append(t)
+                elif t.startswith("-splash:"):
                     pass                            # we show our own splash
                 elif t.startswith(KEEP_PREFIXES):
                     opts.append(t.replace("/", "\\"))
@@ -347,7 +401,7 @@ def vm_options(cfg, spec):
 
 def launch_command(cfg, spec=None):
     d = check_esys(cfg)
-    check_java(d)
+    check_java(d, cfg)
     spec = spec or launch_spec(d)
     p = config.Paths(cfg)
     # no build needed: CAFDs without a definition file get one on demand (ocm/runtime_defs.py)
@@ -372,13 +426,16 @@ def launch_command(cfg, spec=None):
         f"-Docm.esysVersion={esys_version(d)}",
         f"-Docm.testedEsys={','.join(TESTED_ESYS)}",
         f"-Docm.tryUntested={'1' if cfg.get('try_untested_esys') else '0'}",
+        # experimental Java 15+ E-Sys (check_java let it through): the opt-in also allows the Apply buttons
+        f"-Docm.experimental={'1' if java_major(d) > NASHORN_LAST else '0'}",
         f"-Docm.esysLanguage={esys_language_value(cfg.get('esys_language'))}",  # E-Sys's language, "" = its own  # Cheat Sheet Apply on untested versions
     ] + nashorn_options(d)
     if option(cfg, "launch_labels") and option(cfg, "launch_on_demand"):   # CAFDs without a definition get one on demand
         props.append(f"-Docm.runtime={os.path.join(p.workspace, 'runtime_cafd', cfg['series'])}")
+    shell, extra_cp = script_runner(d)
     return [javaw] + vm_options(cfg, spec) + props + [
-        "-cp", ";".join(spec["classpath"]), f"-splash:{splash_image()}",
-        "jdk.nashorn.tools.Shell", os.path.join(config.ESYS_SCRIPTS, "bootstrap.js")]
+        "-cp", ";".join(extra_cp + spec["classpath"]), f"-splash:{splash_image()}",
+        shell, os.path.join(config.ESYS_SCRIPTS, "bootstrap.js")]
 
 
 def esys_log(cfg):
@@ -403,6 +460,8 @@ def launch(cfg=None):
              f"# E-Sys {esys_version(d) or '?'} in {d}, Java {java_major(d) or '?'}\n"
              f"# launch recipe: {spec['source']}; main class {spec['main']}; working folder {spec['cwd']}\n"
              + (f"# options in E-Sys.bat not used: {' '.join(spec['dropped'])}\n" if spec["dropped"] else "")
+             + (f"# {EXPERIMENTAL_LABEL}: on (standalone Nashorn from {NASHORN_DIR})\n"
+                if java_major(d) > NASHORN_LAST else "")
              + (f"# launch options off: {', '.join(off)}\n" if off else "")
              + (f"# UI scale set in OpenLauncher: {ui_scale_value(cfg.get('esys_ui_scale'))}\n"
                 if ui_scale_value(cfg.get("esys_ui_scale")) else "")
@@ -432,12 +491,13 @@ def run_script(script, args, cfg=None, log=None, on_line=None):
     on_line (progress) and the log; PsdZ's very noisy stdout is discarded. Returns the exit code."""
     cfg = cfg or config.load()
     d = check_esys(cfg)
-    check_java(d)
+    check_java(d, cfg)
     spec = launch_spec(d)
     java = os.path.join(d, "jre", "bin", "java.exe")
     dopts = [o for o in spec["vm_options"] if o.startswith("-D")]   # e.g. java.endorsed.dirs on E-Sys 3.x
-    cmd = [java, "-Xmx2048m"] + dopts + nashorn_options(d) + ["-cp", ";".join(spec["classpath"]),
-                                                               "jdk.nashorn.tools.Shell", script, "--"] + [str(a) for a in args]
+    shell, extra_cp = script_runner(d)
+    cmd = ([java, "-Xmx2048m"] + module_options(spec) + dopts + nashorn_options(d)
+           + ["-cp", ";".join(extra_cp + spec["classpath"]), shell, script, "--"] + [str(a) for a in args])
     lf = open(log, "a", encoding="utf-8") if log else None
     pr = subprocess.Popen(cmd, cwd=spec["cwd"], env=env_for(d), creationflags=NO_WINDOW,
                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,

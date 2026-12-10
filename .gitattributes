@@ -10,3 +10,8 @@ definitions.json -text
 *.py text eol=lf
 *.js text eol=lf
 *.md text eol=lf
+
+# third-party jars (lib/nashorn): byte-exact
+*.jar binary
+# third-party licence texts (lib/nashorn): kept exactly as published
+lib/nashorn/*.txt -text
