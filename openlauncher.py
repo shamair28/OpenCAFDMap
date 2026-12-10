@@ -62,6 +62,7 @@ class OpenLauncher(tk.Tk):
         self.after(100, self._drain)
         self.after(800, lambda: self.check_updates(silent=True))
         self.after(1200, lambda: self.check_launcher(silent=True))
+        self.after(1500, self.refresh_definitions)
 
     # ---------------------------------------------------------------- layout
     def _build(self):
@@ -261,6 +262,25 @@ class OpenLauncher(tk.Tk):
                     self.q.put(f"Update check: {e}")
         threading.Thread(target=work, daemon=True).start()
 
+    def refresh_definitions(self):
+        """First start after a launcher or definitions update (setup, Update launcher, git pull): apply the installed
+        names to the definitions you already have, so nobody has to remember Apply names."""
+        if self.busy or not pipeline.needs_refresh():
+            return
+        self._lock(True)
+        self.write("Your definitions were made by another OpenLauncher or definitions version: applying the "
+                   "installed names to them (Start E-Sys is available again when this is done)")
+
+        def work():
+            try:
+                pipeline.refresh(self.q.put)
+            except pipeline.StepFailed as e:
+                self.q.put(f"FAILED: {e} (press Apply names to retry)")
+            except Exception as e:  # noqa: BLE001
+                self.q.put(f"FAILED: {type(e).__name__}: {e} (press Apply names to retry)")
+            self.q.put(None)
+        threading.Thread(target=work, daemon=True).start()
+
     def do_update(self):
         if self.busy:
             return
@@ -278,16 +298,9 @@ class OpenLauncher(tk.Tk):
         def work():
             try:
                 if updater.update(self.cfg, self.q.put):
-                    P = config.paths()
-                    done = []
-                    if os.path.exists(P.db):
-                        self.q.put("== Applying the new names to your definitions")
-                        pipeline.build(self.q.put, full=False)   # also relabels this series' on-demand CAFDs
-                        done.append(P.cfg["series"])
-                    # definitions made on demand are never remade by themselves: without this they keep the
-                    # names they were first made with (issue #7)
-                    pipeline.relabel_on_demand(self.q.put, [s for s in pipeline.on_demand_series(P)
-                                                            if s not in done])
+                    # definitions are never remade by themselves: without this they keep the names they were
+                    # first made with (issue #7), also the ones E-Sys made on demand without a full build
+                    pipeline.refresh(self.q.put)
                 self.q.put(lambda: self.set_update_state("current", updater.installed().get("version")))
             except (updater.UpdateError, pipeline.StepFailed) as e:
                 self.q.put(f"UPDATE FAILED: {e}")
