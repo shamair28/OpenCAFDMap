@@ -215,7 +215,8 @@
         if (f.exists()) readPack(f, res.groups, res.fallback);
         if (tf.exists()) readPack(tf, res.tgroups, res.fallback);   // BMW's own group names come first
         // E-Sys Plus names vet rejected because BMW's own name for that very field differs (untrimmed.rejected_names):
-        // "addr|hash" -> {"start|end|mask": E-Sys Plus's name}, shown in the comment of BMW's name
+        // "addr|start|end|mask" -> {BMW's name, upper case: E-Sys Plus's name}, shown in the comment wherever that
+        // field carries that BMW name, in any layout (also borrowed by field)
         var rf = new File(new File(new File(dir, "transferred"), "rejected"), cafId + ".tsv.gz");
         if (rf.exists()) {
           var rr = new java.io.BufferedReader(new java.io.InputStreamReader(
@@ -224,8 +225,13 @@
           while ((rl = rr.readLine()) !== null) {
             var rp = String(rl).split("\t");
             if (rp[0] !== "F" || !rp[8] || rp[8].indexOf(REJECTED_DIFFERS) !== 0) continue;
-            var rk = rp[1] + "|" + rp[2];
-            (res.rejected[rk] || (res.rejected[rk] = {}))[rp[3] + "|" + rp[4] + "|" + rp[5]] = rp[7];
+            var rk = rp[1] + "|" + rp[3] + "|" + rp[4] + "|" + normMask(rp[5]);
+            var owns = rp[8].substring(REJECTED_DIFFERS.length).split(" / ");
+            for (var ro = 0; ro < owns.length; ro++) {
+              var ok = owns[ro].trim().toUpperCase();
+              var rm = res.rejected[rk] || (res.rejected[rk] = {});
+              if (!rm.hasOwnProperty(ok)) rm[ok] = rp[7];
+            }
           }
           rr.close();
         }
@@ -296,6 +302,13 @@
   // = untrimmed.DIFFERS / ESYSPLUS_NAME_NOTE
   var REJECTED_DIFFERS = "BMW's own name for this field in this layout is ";
   function esysPlusNameNote(name) { return "E-Sys Plus's reference names this field " + name; }
+  // E-Sys Plus's rejected name for this function's field and BMW name (untrimmed.esysplus_name), or null
+  function esysPlusName(uPack, addr, uKey, name) {
+    var m = (uPack && uPack.rejected) ? uPack.rejected[addr + "|" + uKey] : null;
+    var n = String(name || "");
+    if (n.slice(-POS_MARK.length) === POS_MARK) n = n.slice(0, -POS_MARK.length);
+    return (m && m.hasOwnProperty(n.trim().toUpperCase())) ? m[n.trim().toUpperCase()] : null;
+  }
   // = untrimmed.versions_note
   function versionsNote(near) {
     return "BMW names this field differently in other versions with the same layout; this name is from "
@@ -541,14 +554,12 @@
       }
 
       var uG = null, tG = null;     // tG: transferred names realign decided for exactly this layout
-      var uRej = null;              // E-Sys Plus names BMW's own replaced in this layout
       if (uPack) {
         var uFns = dg.getFunction();
         if (uFns && uFns.size() > 0) {
           var uH = addr + "|" + layoutHash(uFns);
           uG = uPack.groups[uH] || null;
           tG = uPack.tgroups[uH] || null;
-          uRej = (uPack.rejected && uPack.rejected[uH]) || null;
         }
         if (isPlaceholder(dg.getName())) {
           var uGName = (uG && uG.G) || (tG && tG.G) || uPack.fallback[addr];
@@ -623,19 +634,21 @@
               if (!vOk) addNote(VALUES_NOTE);
               if (!vPick.proven) addNote(versionsNote(vPick.near));
             }
-            if (uRej && uRej[uKey]) addNote(esysPlusNameNote(uRej[uKey]));
+            var eRej = esysPlusName(uPack, addr, uKey, vPick.n);
+            if (eRej) addNote(esysPlusNameNote(eRej));
             untrimmedHits++;
-          } else if (tG && !(uG && uG.F[uKey]) && isPlaceholder(fn.getName())) {
-            // a layout realign decided (ocm/untrimmed.py): its name for this field, or none
-            if (tG.F[uKey] && namesValues(tG, uKey, fnHexes, true)) {
-              fn.setName(tG.F[uKey] + POS_MARK);
-              addNote(TRANSFER_NOTE);
-              vG = tG;
-              untrimmedHits++;
-              transferHits++;
-            }
-          } else if (!(uG && uG.F[uKey]) && isPlaceholder(fn.getName())
+          } else if (tG && tG.F[uKey] && !(uG && uG.F[uKey]) && isPlaceholder(fn.getName())
+                     && namesValues(tG, uKey, fnHexes, true)) {
+            // a layout realign decided (ocm/untrimmed.py): its name for this field
+            fn.setName(tG.F[uKey] + POS_MARK);
+            addNote(TRANSFER_NOTE);
+            vG = tG;
+            untrimmedHits++;
+            transferHits++;
+          } else if (!tG && !(uG && uG.F[uKey]) && isPlaceholder(fn.getName())
                      && (posMatch = transferMatch(uPack, addr, uKey, fnHexes))) {
+            // E-Sys Plus names by field only for layouts realign didn't decide; where it decided and left this field
+            // out, BMW's own name by field below may still apply, as in build_defdb (apply_untrimmed_fields)
             fn.setName(posMatch.n + POS_MARK);   // posMatch.v now holds its value names
             addNote(TRANSFER_NOTE);
             vG = null;
@@ -646,6 +659,8 @@
             if (posMatch && isPlaceholder(fn.getName())) {
               fn.setName(posMatch.n + POS_MARK);
               addNote(POS_NOTE);
+              var pRej = esysPlusName(uPack, addr, uKey, posMatch.n);
+              if (pRej) addNote(esysPlusNameNote(pRej));
               untrimmedHits++;
               posHits++;
             } else if (posMatch && String(fn.getName()).toLowerCase() !== posMatch.n.toLowerCase()

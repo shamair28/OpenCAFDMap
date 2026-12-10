@@ -344,14 +344,22 @@ ESYSPLUS_NAME_NOTE = "E-Sys Plus's reference names this field {}"
 
 
 def rejected_names(cid, folder=None):
-    """{(address, layout hash, (start, end, mask)): E-Sys Plus's name} for the realigned names vet rejected because
-    BMW's own name for that very field differs. The build and the agent show it in the comment of BMW's name
-    (ESYSPLUS_NAME_NOTE): mostly the same setting under another BMW name (FZG_CHECK_* / CBS_*_FZG_CHECK_DEPEND)."""
-    out = {}
-    for kind, a, h, st, en, mk, _vh, name, reason in load_rejected(cid, folder):
+    """{(address, (start, end, mask)): {BMW's own name, upper case: E-Sys Plus's name}} for the realigned names vet
+    rejected because BMW's own name for that very field differs: mostly the same setting under another BMW name
+    (FZG_CHECK_* / CBS_*_FZG_CHECK_DEPEND), or a reserved bit E-Sys Plus's newer reference already uses. The build and
+    the agent show it in the comment (ESYSPLUS_NAME_NOTE) wherever a function of this field carries that BMW name, in
+    any layout: same group, bits and BMW name is the same setting, also when the name is borrowed by field."""
+    out = defaultdict(dict)
+    for kind, a, _h, st, en, mk, _vh, name, reason in load_rejected(cid, folder):
         if kind == "F" and reason.startswith(DIFFERS) and st.isdigit() and en.isdigit():
-            out[(a, h, (int(st), int(en), mk))] = name
-    return out
+            for own in reason[len(DIFFERS):].split(" / "):
+                out[(a, (int(st), int(en), norm_mask(mk)))].setdefault(own.strip().upper(), name)
+    return dict(out)
+
+
+def esysplus_name(rej, address, start, end, mask, name):
+    """E-Sys Plus's rejected name for this function, or None (rej: rejected_names())."""
+    return rej.get((address, (int(start), int(end), norm_mask(mask))), {}).get(unmark(name).upper())
 
 
 def load_rejected(cid, folder=None):

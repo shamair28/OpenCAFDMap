@@ -626,10 +626,13 @@ class EsysPlusNameNote(unittest.TestCase):
         rows = [("F", "3000", key[1], 4, 4, "00000001b", "", "US_GEARBOX_SWITCH", U.DIFFERS + "AGS_US"),
                 ("F", "3000", key[1], 3, 3, "00000001b", "", "OTHER_SIZE", "BMW's own X is a field of another size")]
         quiet(U.save_rejected, CID, rows, rej)
-        self.assertEqual(U.rejected_names(CID, rej), {("3000", key[1], (4, 4, "00000001b")): "US_GEARBOX_SWITCH"})
+        self.assertEqual(U.rejected_names(CID, rej), {("3000", (4, 4, "00000001b")): {"AGS_US": "US_GEARBOX_SWITCH"}})
         cpk = self.add_cafd([(s, e, m, list(v)) for s, e, m, _, v in PACKED], "008_044_021")
+        split = self.add_cafd(SPLIT, "008_044_022")       # another layout: AGS_US borrowed by field
         quiet(B.apply_untrimmed, self.con, self.tmp)
-        cmt = dict(self.con.execute("SELECT start || '/' || mask, comment FROM func WHERE cafd_pk=?", (cpk,)).fetchall())
-        self.assertEqual(self.names(cpk)[(4, 4, "00000001b")][0], "AGS_US")          # BMW's own name stays
-        self.assertIn(U.ESYSPLUS_NAME_NOTE.format("US_GEARBOX_SWITCH"), cmt["4/00000001b"])
-        self.assertNotIn("OTHER_SIZE", cmt["3/00000001b"] or "")                       # another reason: no note
+        note = U.ESYSPLUS_NAME_NOTE.format("US_GEARBOX_SWITCH")
+        for pk, name in ((cpk, "AGS_US"), (split, "AGS_US" + U.POS_MARK)):
+            cmt = dict(self.con.execute("SELECT start || '/' || mask, comment FROM func WHERE cafd_pk=?", (pk,)).fetchall())
+            self.assertEqual(self.names(pk)[(4, 4, "00000001b")][0], name)           # BMW's own name stays
+            self.assertIn(note, cmt["4/00000001b"])                                    # in every layout of that field
+            self.assertNotIn("OTHER_SIZE", cmt["3/00000001b"] or "")                   # another reason: no note

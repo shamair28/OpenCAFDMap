@@ -768,9 +768,9 @@ def apply_untrimmed(con, folder):
     """.replace("@KEEP@", KEEP_COMMENT).replace("@MARK@", sql_text(U.UNVERIFIED)).replace("@VALUES_NOTE@", sql_text(U.VALUES_NOTE))
        .replace("@TRANSFER_NOTE@", sql_text(U.TRANSFER_NOTE)))
     nv = apply_untrimmed_versions(con, vidx)
-    apply_esysplus_notes(con, ridx)
     apply_transferred(con, tidx)
     apply_untrimmed_fields(con, fidx)
+    apply_esysplus_notes(con, ridx)                  # after the field fallback: borrowed BMW names get it too
     mark = sql_text(U.UNVERIFIED)
     n = [con.execute(f"SELECT count(*) FROM {t} WHERE {c}='untrimmed'").fetchone()[0]
          for t, c in (("datagroup", "name_source"), ("func", "name_source"), ("val", "label_source"))]
@@ -839,11 +839,11 @@ def apply_esysplus_notes(con, ridx):
     for cid, rej in ridx.items():
         if not rej:
             continue
-        for fpk, addr, h, st, en, mk, cmt in con.execute(
-                "SELECT f.pk, f.address, h.hash, f.start, f.end, f.mask, f.comment FROM func f "
-                "JOIN cafd c ON c.pk=f.cafd_pk JOIN dg_hash h ON h.dg_pk=f.dg_pk "
-                "WHERE c.cafd_id=? AND f.name_source='untrimmed'", (cid,)).fetchall():
-            other = rej.get((addr, h, (st, en, U.norm_mask(mk))))
+        for fpk, addr, name, st, en, mk, cmt in con.execute(
+                "SELECT f.pk, f.address, f.name, f.start, f.end, f.mask, f.comment FROM func f "
+                "JOIN cafd c ON c.pk=f.cafd_pk WHERE c.cafd_id=? AND f.name_source IN ('untrimmed', 'untrimmed-pos')",
+                (cid,)).fetchall():
+            other = U.esysplus_name(rej, addr, st, en, mk, name)
             if other:
                 note = U.ESYSPLUS_NAME_NOTE.format(other)
                 if note not in (cmt or ""):
