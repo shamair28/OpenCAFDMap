@@ -259,10 +259,16 @@
     return Packages.javax.xml.bind;
   }
   function JB() { return jaxbFor(TFaList); }
+  // <faList> element around an FA list. Not `new JB().JAXBElement(...)`: that runs `new JB()` and then calls the class
+  // as a function (TypeError "JAXBElement is not a function")
+  function faListElement(list) {
+    var JAXBElement = JB().JAXBElement;
+    return new JAXBElement(new javax.xml.namespace.QName("", "faList"), TFaList, list);
+  }
   function copyList(list) {
     var ctx = JB().JAXBContext.newInstance(Java.to([TFaList], "java.lang.Class[]"));
-    var bos = new java.io.ByteArrayOutputStream(), qn = new javax.xml.namespace.QName("", "faList");
-    ctx.createMarshaller().marshal(new JB().JAXBElement(qn, TFaList, list), bos);
+    var bos = new java.io.ByteArrayOutputStream();
+    ctx.createMarshaller().marshal(faListElement(list), bos);
     return ctx.createUnmarshaller().unmarshal(new javax.xml.transform.stream.StreamSource(new java.io.ByteArrayInputStream(bos.toByteArray())), TFaList).getValue();
   }
   // write st into an FA id (in place)
@@ -677,7 +683,7 @@
         var ctx = JB().JAXBContext.newInstance(Java.to([TFaList], "java.lang.Class[]"));
         var m = ctx.createMarshaller();
         m.setProperty(JB().Marshaller.JAXB_FORMATTED_OUTPUT, java.lang.Boolean.TRUE);
-        m.marshal(new JB().JAXBElement(new javax.xml.namespace.QName("", "faList"), TFaList, l), out);
+        m.marshal(faListElement(l), out);
         status.setText("Saved to " + out + ". Load it in E-Sys's FA editor or Coding.");
       } catch (e) { status.setText("Could not save: " + e); }
     });
