@@ -82,6 +82,7 @@ class OpenLauncher(tk.Tk):
         self.busy = False
         self.q = queue.Queue()
         self._build()
+        appicon.set_launcher_taskbar_identity(self, [pythonw(), os.path.abspath(__file__)])
         ui.dark_titlebar(self)
         self.refresh_status()
         self.show_page("home")
