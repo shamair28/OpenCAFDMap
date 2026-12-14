@@ -1,12 +1,11 @@
-"""Version-scoped names (discussion #9) as contributions: ocm/versions.py ranges and Check contributions
-(ocm/check_names.py) for names/versioned/*.tsv. The launcher on main doesn't apply these files yet (v3 previews do);
-this only makes sure pull requests with them are checked.
+"""Version ranges and contribution checks for names/versioned/*.tsv.
 
     python -m unittest discover -s tests -v"""
 import contextlib
 import io
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -14,6 +13,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "ocm"))
 import check_names as C  # noqa: E402
+import build_defdb as B  # noqa: E402
 import versions as V  # noqa: E402
 
 CID = "000017BE"
@@ -53,12 +53,14 @@ class Check(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def check(self, rel, rows):
+    def check(self, rel, rows, scoped=None):
         p = os.path.join(self.tmp, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
             f.write("".join("\t".join(r) + "\n" for r in rows))
-        errors, warnings, keys, scoped = [], [], {}, {}
+        errors, warnings, keys = [], [], {}
+        if scoped is None:
+            scoped = {}
         C.check_file(p, errors, warnings, keys, scoped)
         return errors
 
@@ -73,6 +75,24 @@ class Check(unittest.TestCase):
     def test_top_level_files_keep_8_columns(self):
         errs = self.check("names/e.tsv", [[CID, "3070", "0", "0", "00000001b", "", "A", "src", "062-"]])
         self.assertTrue(any("names\\versioned\\" in e for e in errs), errs)
+
+    def test_db_reports_missing_values_and_unavailable_versions_separately(self):
+        db = os.path.join(self.tmp, "defs.sqlite")
+        with contextlib.closing(sqlite3.connect(db)) as con, con:
+            con.executescript(B.SCHEMA)
+            con.executemany("INSERT INTO cafd(pk,cafd_id,main,sub,patch,version) VALUES (?,?,62,0,?,?)",
+                            [(1, CID, 1, "062_000_001"), (2, CID, 2, "062_000_002")])
+            con.executemany("INSERT INTO func(pk,cafd_pk,dg_pk,address,start,end,mask) "
+                            "VALUES (?,?,1,'3070',0,0,'11111111b')", [(1, 1), (2, 2)])
+            con.execute("INSERT INTO val(func_pk,hex) VALUES (1,'03')")
+        row = [CID, "3070", "0", "0", "11111111b", "03", "Option", "source"]
+        scoped = {}
+        self.assertEqual(self.check("names/versioned/db.tsv", [row + ["062, 063_000_000"]], scoped), [])
+        _, missing, unavailable = C.db_report({}, scoped, db)
+        self.assertEqual(len(missing), 1)
+        self.assertIn("062_000_002", missing[0])
+        self.assertEqual(len(unavailable), 1)
+        self.assertIn("063_000_000", unavailable[0])
 
 
 if __name__ == "__main__":
