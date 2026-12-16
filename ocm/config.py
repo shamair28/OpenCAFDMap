@@ -22,6 +22,7 @@ DEFAULTS = {
     "try_untested_esys": False,    # True: Cheat Sheet Apply also on E-Sys versions OpenLauncher wasn't tested with
     "esys_ui_scale": "",           # "" = E-Sys's own UI.Scale; "1", "1.25", ...: passed as -Dsun.java2d.uiScale
     "esys_language": "",           # "" = E-Sys's own language=; "en" / "de": E-Sys's language for that start
+    "ui_language": "",             # "" = follow system locale; "en" / "zh": OpenLauncher's own interface language
     # Launch options (OpenLauncher > Launch options): what E-Sys gets when started by OpenLauncher
     "launch_labels": True, "launch_on_demand": True, "launch_tools": True, "launch_backup": True,
     "launch_clean": False,         # True: start E-Sys.bat exactly as it is (troubleshooting), no OpenLauncher features
