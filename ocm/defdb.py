@@ -6,6 +6,7 @@ r"""Query / evaluate the CAFD definition DB (workspace\cafd_defs_<series>.sqlite
   python defdb.py search 5AC [--cafd 000043AF] [--version latest]
   python defdb.py eval --fp FP.xml 000043AF 016_020_000           # what the FA would code
   python defdb.py diff-ncd --fp FP.xml --ncd CAFD_000043AF_016_020_000.ncd   # coded vs FA
+  python defdb.py compare --fp A.xml --fp2 B.xml --svt SVT.xml --strict    # exact SVT versions
 
 FP files: E-Sys/PsdZ FP XML (<cat val><crit val/>) or the agent's dumped current_fp.xml.
 """
@@ -238,9 +239,20 @@ def cmd_compare(con, a):
         targets = svt_cafds(a.svt)
     if a.cafd:
         ids = {x.strip().upper().zfill(8) for x in a.cafd.split(",")}
-        targets = [t for t in targets if t[1] in ids] or [(None, i, None) for i in sorted(ids)]
+        targets = [t for t in targets if t[1] in ids]
+        if a.strict:
+            absent = ids - {t[1] for t in targets}
+            if absent:
+                sys.exit("Requested CAFD(s) not in SVT: " + ", ".join(sorted(absent)))
+        elif not targets:
+            targets = [(None, i, None) for i in sorted(ids)]
     if not targets:
-        sys.exit("give --svt and/or --cafd")
+        sys.exit("No CAFD targets in SVT" if a.svt else "give --svt and/or --cafd")
+    if a.strict:
+        missing = sorted({f"{cid}_{ver}" for _, cid, ver in targets if not con.execute(
+            "SELECT 1 FROM cafd WHERE cafd_id=? AND version=?", (cid, ver)).fetchone()})
+        if missing:
+            sys.exit("Exact CAFD version(s) not in DB: " + ", ".join(missing))
     total = 0
     for ecu, cid, ver in targets:
         have = con.execute("SELECT 1 FROM cafd WHERE cafd_id=? AND version=?", (cid, ver)).fetchone() if ver else None
@@ -248,25 +260,26 @@ def cmd_compare(con, a):
             "SELECT 1 FROM cafd WHERE cafd_id=?", (cid,)).fetchone() else None
         if not v:
             continue
-        funcs = con.execute("SELECT f.pk, f.address, f.name, f.hint FROM func f JOIN cafd c ON c.pk=f.cafd_pk "
+        funcs = con.execute("SELECT f.pk, f.address, f.start, f.end, f.mask, f.name "
+                            "FROM func f JOIN cafd c ON c.pk=f.cafd_pk "
                             "WHERE c.cafd_id=? AND c.version=? ORDER BY f.pk", (cid, v)).fetchall()
         rows = []
-        for fpk, addr, name, hint in funcs:
+        for fpk, addr, start, end, mask, name in funcs:
             pa, pb = predict(con, fpk, fa, faa), predict(con, fpk, fb, fab)
             if pa[1] != pb[1]:
-                rows.append((addr, name, hint, pa, pb))
+                rows.append((fpk, addr, start, end, mask, name, pa, pb))
         if rows:
             print(f"\n== {ecu or ''} CAFD_{cid}_{v}{'' if have or not ver else ' (SVT version ' + ver + ' not in DB, using latest)'}"
                   f": {len(rows)} functions differ")
-            for addr, name, hint, pa, pb in rows:
+            for fpk, addr, start, end, mask, name, pa, pb in rows:
                 # stored labels are simplified for the build context; show the full rule here instead
-                def full(p, fpk_name=name, addr=addr):
-                    r = con.execute("SELECT r.readable FROM val v JOIN func f ON f.pk=v.func_pk JOIN cafd c ON "
-                                    "c.pk=f.cafd_pk LEFT JOIN rule r ON r.id=v.rule_id WHERE c.cafd_id=? AND "
-                                    "c.version=? AND f.name=? AND v.idx=?", (cid, v, fpk_name, p[0])).fetchone()
-                    tag = f"wert_{p[0] + 1:02d}" if p[0] is not None else "?"
-                    return f"{tag} ({p[3]}) :: {r[0] if r and r[0] else 'default'}"
-                print(f"  {name:<24} A={trim(pa[1])} {full(pa)}\n  {'':<24} B={trim(pb[1])} {full(pb)}")
+                print(f"  {addr}[{start}:{end}] mask {mask}  {name}")
+                for side, (idx, hx, _, source) in (("A", pa), ("B", pb)):
+                    rule = con.execute("SELECT r.readable FROM val v LEFT JOIN rule r ON r.id=v.rule_id "
+                                       "WHERE v.func_pk=? AND v.idx=?", (fpk, idx)).fetchone() if idx is not None else None
+                    tag = f"wert_{idx + 1:02d}" if idx is not None else "?"
+                    detail = f" :: {rule[0]}" if rule and rule[0] else ""
+                    print(f"    {side}={hx or '?'} {tag} ({source}){detail}")
             total += len(rows)
     print(f"\n{total} functions differ between A ({a.fp}) and B ({a.fp2})")
 
@@ -310,7 +323,10 @@ def main():
     p.add_argument("--fa2", help="FA of vehicle B")
     p.add_argument("--svt", help="SVT whose CAFD versions to compare (e.g. tools/contexts/svt/...)")
     p.add_argument("--cafd", help="comma list of CAFD ids (limits --svt, or used alone with latest versions)")
+    p.add_argument("--strict", action="store_true", help="require --svt and fail if any exact SVT version is absent")
     a = ap.parse_args()
+    if a.cmd == "compare" and a.strict and not a.svt:
+        p.error("--strict requires --svt")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     con = connect(a.db)
