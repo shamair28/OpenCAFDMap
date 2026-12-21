@@ -24,6 +24,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import config  # noqa: E402
+import i18n  # noqa: E402
 
 # Built-in launch recipe = E-Sys 25.10's E-Sys.bat. Only used when the user's own E-Sys.bat can't be read.
 MAIN_CLASS = "com.bmw.esys.gui.control.Framework"
@@ -310,10 +311,13 @@ def ui_scale_label(value):
 
 
 def ui_scale_value(text):
-    """Settings text -> value for config.json ('' = E-Sys default): a listed label, or a number typed in."""
+    """Settings text -> value for config.json ('' = E-Sys default): a listed label, or a number typed in.
+
+    Accepts localized labels too: the Settings combobox shows tr(label) in Chinese mode.
+    """
     t = (text or "").strip()
     for v, label in UI_SCALES:
-        if t == label:
+        if t in (label, i18n.tr(label)):
             return v
     m = re.match(r"^\d+(\.\d+)?$", t.split(" ")[0]) if t else None
     return m.group(0) if m else ""
@@ -329,10 +333,13 @@ def esys_language_label(value):
 
 
 def esys_language_value(text):
-    """Settings text (or a stored value) -> value for config.json: '', 'en' or 'de'."""
+    """Settings text (or a stored value) -> value for config.json: '', 'en' or 'de'.
+
+    Accepts localized labels too: the Settings combobox shows tr(label) in Chinese mode.
+    """
     t = (text or "").strip()
     for v, label in ESYS_LANGUAGES:
-        if t in (v, label) and t:
+        if t in (v, label, i18n.tr(label)) and t:
             return v
     return ""
 

@@ -22,6 +22,8 @@ import pipeline  # noqa: E402
 import updater  # noqa: E402
 import appicon  # noqa: E402
 import ui_theme as ui  # noqa: E402
+import i18n  # noqa: E402
+from i18n import tr  # noqa: E402
 
 FIELDS = [  # key, label, kind, help
     ("esys_dir", "E-Sys folder", "dir", "contains E-Sys.bat, jre\\ and lib\\"),
@@ -70,14 +72,15 @@ pythonw = esys.pythonw
 class OpenLauncher(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title(f"OpenLauncher {VERSION} - Open CAFD Map".replace("  ", " "))
+        self.cfg = config.load()
+        i18n.set_language(self.cfg.get("ui_language", ""))
+        self.title(tr("OpenLauncher {v} - Open CAFD Map").format(v=VERSION).replace("  ", " "))
         appicon.apply(self)
         # 1120x780 where it fits; on a smaller screen, as big as the screen allows (the pages scroll)
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         self.geometry(f"{min(1120, sw - 40)}x{min(780, sh - 90)}")
         self.minsize(min(980, sw - 40), min(480, sh - 90))
         self.f = ui.apply(self)
-        self.cfg = config.load()
         self.vars = {}
         self.busy = False
         self.q = queue.Queue()
@@ -108,16 +111,16 @@ class OpenLauncher(tk.Tk):
         bt = ttk.Frame(brand, style="Side.TFrame")
         bt.pack(side="left")
         ttk.Label(bt, text="OpenLauncher", style="Side.TLabel").pack(anchor="w")
-        ttk.Label(bt, text=(VERSION or "source checkout"), style="SideMuted.TLabel").pack(anchor="w")
+        ttk.Label(bt, text=(VERSION or tr("source checkout")), style="SideMuted.TLabel").pack(anchor="w")
         self.nav = {}
         for key, (text, _, _) in PAGES.items():
-            b = ttk.Button(side, text=text, style="Nav.TButton", command=lambda k=key: self.show_page(k))
+            b = ttk.Button(side, text=tr(text), style="Nav.TButton", command=lambda k=key: self.show_page(k))
             b.pack(fill="x", padx=10, pady=1)
             self.nav[key] = b
         foot = ttk.Frame(side, style="Side.TFrame", padding=(18, 14))
         foot.pack(side="bottom", fill="x")
         ttk.Label(foot, text="OpenLauncher", style="SideBold.TLabel").pack(anchor="w")
-        ttk.Label(foot, text="Part of the Open CAFD Map project", style="SideMuted.TLabel").pack(anchor="w")
+        ttk.Label(foot, text=tr("Part of the Open CAFD Map project"), style="SideMuted.TLabel").pack(anchor="w")
         self._side_icons = []
 
         def side_link(icon, text, url, pady):
@@ -139,9 +142,8 @@ class OpenLauncher(tk.Tk):
                 w.bind("<Leave>", lambda e: lt.configure(style="SideLink.TLabel"))
 
         side_link("github-16.png", updater.UPDATE_REPO, f"https://github.com/{updater.UPDATE_REPO}", (6, 4))
-        side_link("kofi-16.png", "Top up my gas tank on Ko-fi?", "https://ko-fi.com/shamair", (0, 10))
-        ttk.Label(foot, text="OpenLauncher is free. If you paid for it, ask for a refund and download the verified "
-                             "release from GitHub.", style="SideNote.TLabel", wraplength=196,
+        side_link("kofi-16.png", tr("Top up my gas tank on Ko-fi?"), "https://ko-fi.com/shamair", (0, 10))
+        ttk.Label(foot, text=tr("OpenLauncher is free. If you paid for it, ask for a refund and download the verified release from GitHub."), style="SideNote.TLabel", wraplength=196,
                   justify="left").pack(anchor="w")
         tk.Frame(self, bg=C["border"], width=1).pack(side="left", fill="y")
 
@@ -168,13 +170,14 @@ class OpenLauncher(tk.Tk):
         self._build_home(body["home"])
 
     def show_page(self, key):
+        self._current_page = key
         for k, p in self.pages.items():
             p.pack_forget()
             self.nav[k].configure(style="NavOn.TButton" if k == key else "Nav.TButton")
         self.pages[key].pack(fill="both", expand=True)
         _, title, sub = PAGES[key]
-        self.page_title.set(title)
-        self.page_sub.set(sub)
+        self.page_title.set(tr(title))
+        self.page_sub.set(tr(sub))
 
     def _build_home(self, page):
         # hero: start E-Sys -------------------------------------------------------
@@ -182,14 +185,14 @@ class OpenLauncher(tk.Tk):
         hero.outer.pack(fill="x")
         left = ttk.Frame(hero, style="Card.TFrame")
         left.pack(side="left", fill="x", expand=True)
-        ttk.Label(left, text="Launch", style="CardH.TLabel").pack(anchor="w")
-        self.launch_sub = tk.StringVar(value="Launch E-Sys or BimmerCode Backup Editor")   # E-Sys version: refresh_status
+        ttk.Label(left, text=tr("Launch"), style="CardH.TLabel").pack(anchor="w")
+        self.launch_sub = tk.StringVar(value=tr("Launch E-Sys or BimmerCode Backup Editor"))   # E-Sys version: refresh_status
         ttk.Label(left, textvariable=self.launch_sub, style="CardMuted.TLabel").pack(anchor="w", pady=(2, 12))
         row = ttk.Frame(left, style="Card.TFrame")
         row.pack(anchor="w")
-        self.btn_esys = ttk.Button(row, text="▶  Start E-Sys", style="Hero.TButton", command=self.start_esys)
+        self.btn_esys = ttk.Button(row, text=tr("▶  Start E-Sys"), style="Hero.TButton", command=self.start_esys)
         self.btn_esys.pack(side="left")
-        ttk.Button(row, text="BimmerCode Backup Editor", command=self.start_bc).pack(side="left", padx=12)
+        ttk.Button(row, text=tr("BimmerCode Backup Editor"), command=self.start_bc).pack(side="left", padx=12)
         self._build_launch_options(left)
         self.esys_info = tk.StringVar()
         ttk.Label(hero, textvariable=self.esys_info, style="CardMuted.TLabel", justify="right").pack(side="right",
@@ -199,8 +202,8 @@ class OpenLauncher(tk.Tk):
         stats = ttk.Frame(page)
         stats.pack(fill="x", pady=14)
         self.stat = {}
-        for i, (key, title) in enumerate((("esys", "E-SYS"), ("psdz", "PSDZDATA"), ("defs", "E-SYS LABELS"),
-                                          ("db", "BACKUP EDITOR"))):
+        for i, (key, title) in enumerate((("esys", tr("E-SYS")), ("psdz", tr("PSDZDATA")), ("defs", tr("E-SYS LABELS")),
+                                          ("db", tr("BACKUP EDITOR")))):
             c = ui.card(stats, padding=(16, 12))
             c.outer.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 7, 0 if i == 3 else 7))
             stats.columnconfigure(i, weight=1, uniform="stat")
@@ -218,11 +221,11 @@ class OpenLauncher(tk.Tk):
         cols.columnconfigure(1, weight=1, uniform="col")
         d = ui.card(cols)
         d.outer.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
-        ttk.Label(d, text="Definitions", style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
+        ttk.Label(d, text=tr("Definitions"), style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
         self.btns = []
-        for text, step, tip in (("Build definitions", "build", "Not needed: E-Sys and the BC Backup Editor build on demand"),
-                                ("Apply names", "names", "After editing names"),
-                                ("Check contributions", "check", "Before you contribute")):
+        for text, step, tip in ((tr("Build definitions"), "build", tr("Not needed: E-Sys and the BC Backup Editor build on demand")),
+                                (tr("Apply names"), "names", tr("After editing names")),
+                                (tr("Check contributions"), "check", tr("Before you contribute"))):
             r = ttk.Frame(d, style="Card.TFrame")
             r.pack(fill="x", pady=3)
             w = ttk.Button(r, text=text, width=20, command=lambda s=step: self.run_step(s))
@@ -232,25 +235,25 @@ class OpenLauncher(tk.Tk):
 
         u = ui.card(cols)
         u.outer.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
-        ttk.Label(u, text="Updates", style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
+        ttk.Label(u, text=tr("Updates"), style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
         # each button has three states: "Check for updates" -> "Update now" | "... up to date"
-        ttk.Label(u, text="DEFINITIONS (NAMES)", style="CardMuted.TLabel").pack(anchor="w")
+        ttk.Label(u, text=tr("DEFINITIONS (NAMES)"), style="CardMuted.TLabel").pack(anchor="w")
         ur = ttk.Frame(u, style="Card.TFrame")
         ur.pack(fill="x", pady=(2, 10))
-        self.btn_update = ttk.Button(ur, text="Check for updates", width=22, command=self.update_clicked)
+        self.btn_update = ttk.Button(ur, text=tr("Check for updates"), width=22, command=self.update_clicked)
         self.btn_update.pack(side="left")
         self.update_state = "check"
         self.update_label = tk.StringVar()
         ttk.Label(ur, textvariable=self.update_label, style="CardMuted.TLabel", wraplength=230,
                   justify="left").pack(side="left", padx=10)
         self.show_versions(None)
-        ttk.Label(u, text="LAUNCHER", style="CardMuted.TLabel").pack(anchor="w")
+        ttk.Label(u, text=tr("LAUNCHER"), style="CardMuted.TLabel").pack(anchor="w")
         lr = ttk.Frame(u, style="Card.TFrame")
         lr.pack(fill="x", pady=(2, 0))
-        self.btn_launcher = ttk.Button(lr, text="Check for launcher update", width=22, command=self.launcher_clicked)
+        self.btn_launcher = ttk.Button(lr, text=tr("Check for launcher update"), width=22, command=self.launcher_clicked)
         self.btn_launcher.pack(side="left")
         # git clones only: move to origin/main even with local edits/commits (they are saved first)
-        self.btn_force = ttk.Button(lr, text="Force update", style="Ghost.TButton", command=self.force_launcher_update)
+        self.btn_force = ttk.Button(lr, text=tr("Force update"), style="Ghost.TButton", command=self.force_launcher_update)
         if updater.is_git_clone():
             self.btn_force.pack(side="left", padx=(6, 0))
         self.launcher_state = "check"
@@ -263,11 +266,11 @@ class OpenLauncher(tk.Tk):
         sr = ttk.Frame(u, style="Card.TFrame")
         sr.pack(anchor="w", pady=(8, 0))
         if updater.is_preview():
-            self.btn_stable = ttk.Button(sr, text="Back to stable", style="Ghost.TButton", command=self.back_to_stable)
-            note = "You're on the v3 preview"
+            self.btn_stable = ttk.Button(sr, text=tr("Back to stable"), style="Ghost.TButton", command=self.back_to_stable)
+            note = tr("You're on the v3 preview")
         else:
-            self.btn_stable = ttk.Button(sr, text="Try the preview", style="Ghost.TButton", command=self.try_preview)
-            note = "Test the next v3 version early; Back to stable returns any time"
+            self.btn_stable = ttk.Button(sr, text=tr("Try the preview"), style="Ghost.TButton", command=self.try_preview)
+            note = tr("Test the next v3 version early; Back to stable returns any time")
         self.btn_stable.pack(side="left")
         ttk.Label(sr, text=note, style="CardMuted.TLabel").pack(side="left", padx=10)
         self.set_launcher_state("check")
@@ -275,14 +278,14 @@ class OpenLauncher(tk.Tk):
         # folders + latest activity -----------------------------------------------
         fo = ui.card(page, padding=(16, 10))
         fo.outer.pack(fill="x", pady=(14, 0))
-        for text, cmd in (("Workspace", lambda: self.open_dir(config.paths().workspace)),
-                          ("Names", lambda: self.open_dir(config.NAMES)),
-                          ("Logs", lambda: self.open_dir(config.paths().logs)),
-                          ("Desktop shortcut", self.make_shortcut)):
+        for text, cmd in ((tr("Workspace"), lambda: self.open_dir(config.paths().workspace)),
+                          (tr("Names"), lambda: self.open_dir(config.NAMES)),
+                          (tr("Logs"), lambda: self.open_dir(config.paths().logs)),
+                          (tr("Desktop shortcut"), self.make_shortcut)):
             ttk.Button(fo, text=text, style="Ghost.TButton", command=cmd).pack(side="left", padx=(0, 6))
         # latest log line, shortened to the space left of the folder buttons (full text: Activity page)
-        self.last_line = tk.StringVar(value="Ready.")
-        self._last_full = "Ready."
+        self.last_line = tk.StringVar(value=tr("Ready."))
+        self._last_full = tr("Ready.")
         self._last_font = tkfont.Font(font=self.f["small"])
         self._last_box = ttk.Frame(fo, style="Card.TFrame")
         self._last_box.pack(side="left", fill="x", expand=True, padx=(12, 0))
@@ -299,7 +302,7 @@ class OpenLauncher(tk.Tk):
         self.opt_vars = {k: tk.BooleanVar(value=esys.option(self.cfg, k)) for k in esys.OPTION_LABELS}
         row = ttk.Frame(parent, style="Card.TFrame")
         row.pack(anchor="w", pady=(12, 0))
-        self.btn_opts = ttk.Button(row, text="⚙  Launch options  ▾", style="Ghost.TButton",
+        self.btn_opts = ttk.Button(row, text=tr("⚙  Launch options  ▾"), style="Ghost.TButton",
                                    command=self._show_launch_menu)
         self.btn_opts.pack(side="left")
         self.opt_summary = ttk.Label(row, style="CardMuted.TLabel")
@@ -308,14 +311,13 @@ class OpenLauncher(tk.Tk):
                                     activeforeground="#ffffff", selectcolor=C["accent"], bd=0, relief="flat",
                                     disabledforeground=C["faint"], font=self.f["body"])
         for key, label, hlp in esys.LAUNCH_OPTIONS:
-            m.add_checkbutton(label=f"{label}    –  {hlp}", variable=self.opt_vars[key],
+            m.add_checkbutton(label=f"{tr(label)}    –  {tr(hlp)}", variable=self.opt_vars[key],
                               command=lambda k=key: self._set_option(k))
         m.add_separator()
-        m.add_checkbutton(label="Clean boot (troubleshooting)    –  start your E-Sys.bat as it is, "
-                                "no OpenLauncher features", variable=self.opt_vars["launch_clean"],
+        m.add_checkbutton(label=tr("Clean boot (troubleshooting)    –  start your E-Sys.bat as it is, no OpenLauncher features"), variable=self.opt_vars["launch_clean"],
                           command=lambda: self._set_option("launch_clean"))
         m.add_separator()
-        m.add_command(label="Turn all features on", command=self._all_options_on)
+        m.add_command(label=tr("Turn all features on"), command=self._all_options_on)
         self._sync_options()
 
     def _show_launch_menu(self):
@@ -346,22 +348,32 @@ class OpenLauncher(tk.Tk):
             self.opt_menu.entryconfigure(i, state="disabled" if dis else "normal")
         off = esys.options_off(state)
         if clean:
-            self.opt_summary.configure(text="Clean boot: E-Sys.bat as it is, no OpenLauncher features",
+            self.opt_summary.configure(text=tr("Clean boot: E-Sys.bat as it is, no OpenLauncher features"),
                                        style="StatWarn.TLabel")
         elif off:
-            self.opt_summary.configure(text="Off: " + ", ".join(off), style="StatWarn.TLabel")
+            self.opt_summary.configure(text=tr("Off: ") + ", ".join(tr(o) for o in off), style="StatWarn.TLabel")
         else:
-            self.opt_summary.configure(text="All features on", style="CardMuted.TLabel")
-        self.btn_esys.configure(text="▶  Start E-Sys (clean boot)" if clean else "▶  Start E-Sys")
+            self.opt_summary.configure(text=tr("All features on"), style="CardMuted.TLabel")
+        self.btn_esys.configure(text=tr("▶  Start E-Sys (clean boot)") if clean else tr("▶  Start E-Sys"))
 
     def _build_settings(self, page):
         s = ui.card(page, padding=(22, 18))
         s.outer.pack(fill="x")
-        ttk.Label(s, text="Paths", style="CardH.TLabel").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        ttk.Label(s, text=tr("Paths"), style="CardH.TLabel").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        # Interface language row: switching rebuilds the whole UI in place.
+        self.lang_var = tk.StringVar(value=i18n.language_label(self.cfg.get("ui_language", "")))
+        lang_lbl = ttk.Label(s, text=tr("Interface language"), style="CardBold.TLabel")
+        lang_lbl.grid(row=1, column=0, sticky="w", padx=(0, 18))
+        lang_cb = ttk.Combobox(s, textvariable=self.lang_var,
+                               values=[i18n.language_label(c) for c, _ in i18n.LANGUAGES], state="readonly")
+        lang_cb.grid(row=1, column=1, sticky="we")
+        ttk.Label(s, text=tr("OpenLauncher's own language; changing it restarts the app"),
+                  style="CardMuted.TLabel").grid(row=2, column=1, sticky="w", pady=(1, 8))
+        lang_cb.bind("<<ComboboxSelected>>", lambda _: self._set_language())
         contexts = ["none"] + sorted(os.path.basename(p) for p in glob.glob(os.path.join(config.DATA, "contexts", "*.xml")))
         for i, (key, label, kind, hlp) in enumerate(FIELDS):
-            r = 1 + i * 2
-            ttk.Label(s, text=label, style="CardBold.TLabel").grid(row=r, column=0, sticky="w", padx=(0, 18))
+            r = 3 + i * 2
+            ttk.Label(s, text=tr(label), style="CardBold.TLabel").grid(row=r, column=0, sticky="w", padx=(0, 18))
             v = self.vars[key] = tk.StringVar(value=str(self.cfg.get(key) or ""))
             if kind == "context":
                 w = ttk.Combobox(s, textvariable=v, values=contexts, state="readonly")
@@ -369,19 +381,20 @@ class OpenLauncher(tk.Tk):
                 v.set(series_label(v.get()))
                 w = ttk.Combobox(s, textvariable=v, values=[series_label(c) for c in MAIN_SERIES], height=16)
             elif kind == "uiscale":           # the choices, or a number typed in
-                v.set(esys.ui_scale_label(v.get()))
-                w = ttk.Combobox(s, textvariable=v, values=[lbl for _, lbl in esys.UI_SCALES])
+                v.set(tr(esys.ui_scale_label(v.get())))
+                w = ttk.Combobox(s, textvariable=v, values=[tr(lbl) for _, lbl in esys.UI_SCALES])
             elif kind == "esyslang":
-                v.set(esys.esys_language_label(v.get()))
-                w = ttk.Combobox(s, textvariable=v, values=[lbl for _, lbl in esys.ESYS_LANGUAGES],
+                v.set(tr(esys.esys_language_label(v.get())))
+                w = ttk.Combobox(s, textvariable=v, values=[tr(lbl) for _, lbl in esys.ESYS_LANGUAGES],
                                  state="readonly")
             else:
                 w = ttk.Entry(s, textvariable=v)
             w.grid(row=r, column=1, sticky="we")
             if kind in ("dir", "file"):
-                ttk.Button(s, text="Browse", style="Ghost.TButton",
+                ttk.Button(s, text=tr("Browse"), style="Ghost.TButton",
                            command=lambda k=key, t=kind: self.browse(k, t)).grid(row=r, column=2, padx=(8, 0))
-            hl = ttk.Label(s, text=hlp[:1].upper() + hlp[1:], style="CardMuted.TLabel")
+            hlp_t = tr(hlp)
+            hl = ttk.Label(s, text=hlp_t[:1].upper() + hlp_t[1:], style="CardMuted.TLabel")
             hl.grid(row=r + 1, column=1, sticky="w", pady=(1, 8))
             if key in ("series", "ista_db"):
                 hl.configure(wraplength=470, justify="left")   # the help column is ~480 px wide: wider text is cut off
@@ -393,18 +406,16 @@ class OpenLauncher(tk.Tk):
 
         target = ui.card(page, padding=(22, 16))
         target.outer.pack(fill="x", pady=(14, 0))
-        ttk.Label(target, text="Chassis lookup: main series and E-Sys connection target", style="CardH.TLabel"
+        ttk.Label(target, text=tr("Chassis lookup: main series and E-Sys connection target"), style="CardH.TLabel"
                   ).pack(anchor="w", pady=(0, 4))
-        ttk.Label(target, text="BMW gives every chassis two codes that often look alike. The main series (setting "
-                               "above) is what OpenLauncher works out value labels for. The E-Sys connection target is "
-                               "what you select when connecting in E-Sys, the start of the car's I-step.",
+        ttk.Label(target, text=tr("BMW gives every chassis two codes that often look alike. The main series (setting above) is what OpenLauncher works out value labels for. The E-Sys connection target is what you select when connecting in E-Sys, the start of the car's I-step."),
                   style="CardMuted.TLabel", wraplength=760, justify="left").pack(anchor="w", pady=(0, 8))
         row = ttk.Frame(target, style="Card.TFrame")
         row.pack(fill="x")
         chassis = ttk.Combobox(row, values=list(CHASSIS_TARGET), state="readonly", width=12)
         chassis.pack(side="left")
-        target_help = ttk.Label(row, text=("Choose your chassis code" if CHASSIS_TARGET else
-                                           "No chassis list yet: Check for updates brings data\\fa"),
+        target_help = ttk.Label(row, text=(tr("Choose your chassis code") if CHASSIS_TARGET else
+                                           tr("No chassis list yet: Check for updates brings data\\fa")),
                                 style="CardMuted.TLabel", wraplength=620, justify="left")
         target_help.pack(side="left", padx=(12, 0))
         chassis.bind("<<ComboboxSelected>>",
@@ -412,24 +423,22 @@ class OpenLauncher(tk.Tk):
 
         o = ui.card(page, padding=(22, 16))
         o.outer.pack(fill="x", pady=(14, 0))
-        ttk.Label(o, text="Options", style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
+        ttk.Label(o, text=tr("Options"), style="CardH.TLabel").pack(anchor="w", pady=(0, 8))
         self.all_versions = tk.BooleanVar(value=bool(self.cfg.get("export_all_versions")))
-        ttk.Checkbutton(o, text="Export every CAFD version (bigger; otherwise the newest 3 plus the versions in your "
-                                "BimmerCode backups)", variable=self.all_versions,
+        ttk.Checkbutton(o, text=tr("Export every CAFD version (bigger; otherwise the newest 3 plus the versions in your BimmerCode backups)"), variable=self.all_versions,
                         style="Card.TCheckbutton").pack(anchor="w", pady=2)
         self.try_untested = tk.BooleanVar(value=bool(self.cfg.get("try_untested_esys")))
-        ttk.Checkbutton(o, text="Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested "
-                                "with (tested: 25.x)", variable=self.try_untested,
+        ttk.Checkbutton(o, text=tr("Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested with (tested: 25.x)"), variable=self.try_untested,
                         style="Card.TCheckbutton").pack(anchor="w", pady=2)
         # under the options, not beside them: on a narrow window it would cut their text off
-        ttk.Button(o, text="Save settings", style="Accent.TButton", command=self.save).pack(anchor="e", pady=(10, 0))
+        ttk.Button(o, text=tr("Save settings"), style="Accent.TButton", command=self.save).pack(anchor="e", pady=(10, 0))
 
     def _build_activity(self, page):
         bar = ttk.Frame(page)
         bar.pack(fill="x", pady=(0, 8))
-        ttk.Button(bar, text="Open logs folder", style="Ghost.TButton",
+        ttk.Button(bar, text=tr("Open logs folder"), style="Ghost.TButton",
                    command=lambda: self.open_dir(config.paths().logs)).pack(side="right")
-        ttk.Button(bar, text="Clear", style="Ghost.TButton",
+        ttk.Button(bar, text=tr("Clear"), style="Ghost.TButton",
                    command=lambda: self.log.delete("1.0", "end")).pack(side="right", padx=6)
         box = tk.Frame(page, bg=ui.C["border"])
         box.pack(fill="both", expand=True)
@@ -453,7 +462,7 @@ class OpenLauncher(tk.Tk):
     # ---------------------------------------------------------------- settings
     def _ista_status(self):
         level, text = config.ista_db_status(self.vars["ista_db"].get())
-        self.ista_status.configure(text=text, style={"ok": "StatOk.TLabel", "bad": "StatBad.TLabel"}.get(
+        self.ista_status.configure(text=tr(text), style={"ok": "StatOk.TLabel", "bad": "StatBad.TLabel"}.get(
             level, "CardMuted.TLabel"))
 
     def browse(self, key, kind):
@@ -462,7 +471,7 @@ class OpenLauncher(tk.Tk):
             p = filedialog.askdirectory(initialdir=cur or None)
         else:
             p = filedialog.askopenfilename(initialdir=os.path.dirname(cur) if cur else None,
-                                           filetypes=[("SQLite", "*.sqlite *.db"), ("All", "*.*")])
+                                           filetypes=[(tr("SQLite"), "*.sqlite *.db"), ("All", "*.*")])
         if p:
             self.vars[key].set(os.path.normpath(p))
 
@@ -478,19 +487,51 @@ class OpenLauncher(tk.Tk):
         self.cfg = config.load()
         self.vars["workspace"].set(self.cfg["workspace"])
         self.vars["series"].set(series_label(self.cfg["series"]))
-        self.vars["esys_ui_scale"].set(esys.ui_scale_label(self.cfg["esys_ui_scale"]))
-        self.vars["esys_language"].set(esys.esys_language_label(self.cfg["esys_language"]))
+        self.vars["esys_ui_scale"].set(tr(esys.ui_scale_label(self.cfg["esys_ui_scale"])))
+        self.vars["esys_language"].set(tr(esys.esys_language_label(self.cfg["esys_language"])))
         self.refresh_status()
         if not quiet:
-            self.write("Settings saved to config.json")
+            self.write(tr("Settings saved to config.json"))
             bad = config.ista_db_problem(self.cfg.get("ista_db"))
             if bad:
-                self.write(f"ISTA DiagDocDb: {bad}. Builds use the shipped option titles instead.")
+                self.write(tr("ISTA DiagDocDb") + f": {bad}. " + tr("Builds use the shipped option titles instead."))
                 messagebox.showwarning(
                     "ISTA DiagDocDb",
-                    f"This file can't be used as the ISTA DiagDocDb:\n{self.cfg['ista_db']}\n\n{bad}.\n\n"
-                    "It's optional: Build definitions uses the option titles that ship with Open CAFD Map "
-                    "instead. Clear the field if you don't have a decrypted copy.")
+                    tr("This file can't be used as the ISTA DiagDocDb:") + f"\n{self.cfg['ista_db']}\n\n{bad}.\n\n"
+                    + tr("It's optional: Build definitions uses the option titles that ship with Open CAFD Map "
+                         "instead. Clear the field if you don't have a decrypted copy."))
+
+    def _set_language(self):
+        """Switch interface language: persist it, then rebuild the whole UI in place."""
+        code = i18n.language_code(self.lang_var.get())
+        self.cfg["ui_language"] = code
+        config.save(self.cfg)
+        self.cfg = config.load()
+        i18n.set_language(code)
+        self.title(tr("OpenLauncher {v} - Open CAFD Map").format(v=VERSION).replace("  ", " "))
+        self._rebuild_ui()
+
+    def _rebuild_ui(self):
+        """Recreate all widgets so every tr() label is re-evaluated in the new language.
+
+        Keeps the current page and the Activity log text; background tasks and config are untouched.
+        """
+        current = getattr(self, "_current_page", "home")
+        log_text = ""
+        if getattr(self, "log", None) is not None:
+            try:
+                log_text = self.log.get("1.0", "end")
+            except tk.TclError:
+                log_text = ""
+        for child in list(self.winfo_children()):
+            child.destroy()
+        self.vars = {}
+        self._build()
+        if getattr(self, "log", None) is not None and log_text.strip():
+            self.log.insert("end", log_text)
+        ui.dark_titlebar(self)
+        self.refresh_status()
+        self.show_page(current if current in self.pages else "home")
 
     def _set_stat(self, key, value, detail, level="ok"):
         v, d, dl = self.stat[key]
@@ -506,27 +547,27 @@ class OpenLauncher(tk.Tk):
         psdz_ok = bool(P.psdzdata) and os.path.isdir(os.path.join(P.psdzdata, "swe", "cafd"))
         n_defs = len(glob.glob(os.path.join(P.generated, "CAFD_*.xml")))
         ver = esys.esys_version(d) if esys_ok else ""
-        self._set_stat("esys", ver or ("Found" if esys_ok else "Not found"),
-                       os.path.basename(d.rstrip("\\/")) if esys_ok else "Set the E-Sys folder in Settings",
+        self._set_stat("esys", ver or (tr("Found") if esys_ok else tr("Not found")),
+                       os.path.basename(d.rstrip("\\/")) if esys_ok else tr("Set the E-Sys folder in Settings"),
                        "ok" if esys_ok else "bad")
-        self._set_stat("psdz", "Ready" if psdz_ok else "Not found",
-                       (P.psdzdata or "-") if psdz_ok else "Check the psdzdata folder", "ok" if psdz_ok else "bad")
+        self._set_stat("psdz", tr("Ready") if psdz_ok else tr("Not found"),
+                       (P.psdzdata or "-") if psdz_ok else tr("Check the psdzdata folder"), "ok" if psdz_ok else "bad")
         # E-Sys labels: definitions are optional (built on demand when E-Sys opens a CAFD), so 0 isn't a problem
         if n_defs:
-            self._set_stat("defs", f"{n_defs:,} CAFDs", "Others built on demand", "ok")
+            self._set_stat("defs", f"{n_defs:,} CAFDs", tr("Others built on demand"), "ok")
         else:
-            self._set_stat("defs", "On demand", "Built as you open CAFDs", "ok")
+            self._set_stat("defs", tr("On demand"), tr("Built as you open CAFDs"), "ok")
         # the Backup Editor builds its own definitions from your backups' CAFD versions (bc_tool.ensure_defs)
         bc_cache = os.path.join(P.workspace, "cafd_cache", "backups")
         if os.path.exists(os.path.join(P.workspace, "cafd_defs_backups.sqlite")):
             n_cache = len(glob.glob(os.path.join(bc_cache, "cafd_*.xml.gz")))
-            self._set_stat("db", "Ready", f"{n_cache:,} CAFD versions from your backups" if n_cache
-                           else "Definitions built", "ok")
+            self._set_stat("db", tr("Ready"), f"{n_cache:,} CAFD versions from your backups" if n_cache
+                           else tr("Definitions built"), "ok")
         else:
-            self._set_stat("db", "On demand", "Built when you open it", "ok")
+            self._set_stat("db", tr("On demand"), tr("Built when you open it"), "ok")
         self.esys_info.set(f"E-Sys {ver}\nmain series {self.cfg.get('series', '')}" if esys_ok else "")
         self.launch_sub.set(f"Launch E-Sys {ver} or BimmerCode Backup Editor" if ver
-                            else "Launch E-Sys or BimmerCode Backup Editor")
+                            else tr("Launch E-Sys or BimmerCode Backup Editor"))
 
     # ---------------------------------------------------------------- definition updates
     def show_versions(self, available):
@@ -535,8 +576,8 @@ class OpenLauncher(tk.Tk):
 
     def set_update_state(self, state, available=None):
         self.update_state = state
-        self.btn_update.configure(text={"check": "Check for updates", "available": "Update now",
-                                        "current": "Definitions up to date", "busy": "Working..."}[state])
+        self.btn_update.configure(text={"check": tr("Check for updates"), "available": tr("Update now"),
+                                        "current": tr("Definitions up to date"), "busy": tr("Working...")}[state])
         self.btn_update.state(["disabled"] if state == "busy" else ["!disabled"])
         self.show_versions(available)
 
@@ -557,7 +598,7 @@ class OpenLauncher(tk.Tk):
                 cur, new, avail = updater.check(self.cfg)
                 self.q.put(lambda: self.set_update_state("available" if avail else "current", new))
                 if not silent:
-                    self.q.put(f"Definitions: installed {cur}, available {new}" + (" - update available" if avail else ""))
+                    self.q.put(f"Definitions: installed {cur}, available {new}" + (tr(" - update available") if avail else ""))
             except updater.UpdateError as e:
                 self.q.put(lambda: self.set_update_state("check"))
                 if not silent:
@@ -570,8 +611,7 @@ class OpenLauncher(tk.Tk):
         if self.busy or not pipeline.needs_refresh():
             return
         self._lock(True)
-        self.write("Your definitions were made by another OpenLauncher or definitions version: applying the "
-                   "installed names to them (Start E-Sys is available again when this is done)")
+        self.write(tr("Your definitions were made by another OpenLauncher or definitions version: applying the installed names to them (Start E-Sys is available again when this is done)"))
 
         def work():
             try:
@@ -588,9 +628,11 @@ class OpenLauncher(tk.Tk):
             return
         changed = updater.local_changes()
         if changed and not messagebox.askyesno(
-                "Update definitions", f"You changed or added {len(changed)} file(s) in names/definitions/data "
-                                      f"(e.g. {changed[0]}).\nThey will be backed up to workspace\\backups and "
-                                      "replaced by the published versions. Continue?"):
+                tr("Update definitions"),
+                (tr("You changed or added ") + str(len(changed))
+                 + tr(" file(s) in names/definitions/data (e.g. ") + str(changed[0])
+                 + tr(").\nThey will be backed up to workspace\\backups and replaced by the published versions. "
+                      "Continue?"))):
             return
         self._lock(True)
         self.set_update_state("busy")
@@ -619,15 +661,15 @@ class OpenLauncher(tk.Tk):
         self.launcher_state = state
         if state == "available":
             self.launcher_new = available       # what "Update launcher" installs (a preview needs its tag)
-        self.btn_launcher.configure(text={"check": "Check for launcher update", "available": "Update launcher",
-                                          "current": "Launcher up to date", "busy": "Working...",
-                                          "blocked": "Launcher updates off"}[state])
+        self.btn_launcher.configure(text={"check": tr("Check for launcher update"), "available": tr("Update launcher"),
+                                          "current": tr("Launcher up to date"), "busy": tr("Working..."),
+                                          "blocked": tr("Launcher updates off")}[state])
         self.btn_launcher.state(["disabled"] if state in ("busy", "blocked") else ["!disabled"])
         self.btn_force.state(["disabled"] if state in ("busy", "blocked") else ["!disabled"])
         self.btn_stable.state(["disabled"] if state in ("busy", "blocked") else ["!disabled"])
         if updater.is_git_clone():
             g = git or {}
-            text = "Installed launcher: git clone" + (f", {g['branch']} @ {g['head']}" if g else "")
+            text = tr("Installed launcher: git clone") + (f", {g['branch']} @ {g['head']}" if g else "")
             if g:
                 text += f"     origin/{g['target']} @ {g['latest']}" + (f" ({g['behind']} new commit(s))" if g["behind"] else "")
                 local = [f"{g['dirty']} edited file(s)"] * bool(g["dirty"]) + [f"{g['ahead']} local commit(s)"] * bool(g["ahead"])
@@ -665,7 +707,7 @@ class OpenLauncher(tk.Tk):
                 self.q.put(lambda: self.set_launcher_state("available" if avail else "current", new))
                 if not silent or avail:
                     self.q.put(f"Launcher: installed v{cur}, newest v{new}"
-                               + (" - update available (Updates > Update launcher)" if avail else ""))
+                               + (tr(" - update available (Updates > Update launcher)") if avail else ""))
             except (updater.UpdateError, OSError, subprocess.SubprocessError) as e:
                 self.q.put(lambda: self.set_launcher_state("check"))
                 if not silent:
@@ -674,11 +716,10 @@ class OpenLauncher(tk.Tk):
 
     def _launcher_update_allowed(self, title):
         if self.busy:
-            messagebox.showinfo(title, "Wait for the current task to finish first.")
+            messagebox.showinfo(title, tr("Wait for the current task to finish first."))
             return False
         if esys_running():
-            messagebox.showwarning(title, "Close E-Sys first: it runs Open CAFD Map's files from this "
-                                          "install, and the update replaces them.")
+            messagebox.showwarning(title, tr("Close E-Sys first: it runs Open CAFD Map's files from this install, and the update replaces them."))
             return False
         return True
 
@@ -708,36 +749,40 @@ class OpenLauncher(tk.Tk):
         self.after(200, self.destroy)
 
     def force_launcher_update(self):
-        if not self._launcher_update_allowed("Force update"):
+        if not self._launcher_update_allowed(tr("Force update")):
             return
         if not messagebox.askyesno(
-                "Force update", f"This moves the git clone in\n{ROOT}\nto origin/{updater.git_target()}, even if you changed files "
-                                "or made commits. Nothing is lost:\n\n"
-                                "  - uncommitted changes are saved to a git stash (git stash list)\n"
-                                "  - local commits are saved to a branch named openlauncher-backup-<time>\n\n"
-                                "Your workspace and config.json are not touched. Force update now?"):
+                tr("Force update"),
+                tr("This moves the git clone in") + f"\n{ROOT}\nto origin/{updater.git_target()}, "
+                + tr("even if you changed files or made commits. Nothing is lost:\n\n"
+                     "  - uncommitted changes are saved to a git stash (git stash list)\n"
+                     "  - local commits are saved to a branch named openlauncher-backup-<time>\n\n"
+                     "Your workspace and config.json are not touched. Force update now?")):
             return
         self._git_update(force=True)
 
     def do_launcher_update(self):
-        if not self._launcher_update_allowed("Update launcher"):
+        if not self._launcher_update_allowed(tr("Update launcher")):
             return
         if updater.is_git_clone():
             self._git_update(force=False)
             return
         new = self.launcher_new
-        self._install_release("Update launcher", f"OpenLauncher v{new}" if new else "the latest release",
-                              "Update now?", version=new)
+        self._install_release(tr("Update launcher"), f"OpenLauncher v{new}" if new else tr("the latest release"),
+                              tr("Update now?"), version=new)
 
     def _install_release(self, title, what, question, version=None, extra=""):
         """Confirm, back up edited shared files, then run setup for this folder (latest release, or version)."""
         changed = updater.local_changes()
-        note = (f"\n\nYou changed or added {len(changed)} file(s) in names/definitions/data (e.g. {changed[0]}); "
-                "setup replaces those folders, so they are backed up to workspace\\backups first." if changed else "")
+        note = ((tr("\n\nYou changed or added ") + str(len(changed))
+                 + tr(" file(s) in names/definitions/data (e.g. ") + str(changed[0])
+                 + tr("); setup replaces those folders, so they are backed up to workspace\\backups first."))
+                if changed else "")
         if not messagebox.askyesno(
-                title, f"OpenLauncher closes and {what} is installed into\n{ROOT}\n"
-                       "Your workspace and settings are kept. OpenLauncher starts again when it's done."
-                       + extra + note + "\n\n" + question):
+                title, tr("OpenLauncher closes and ") + str(what) + tr(" is installed into")
+                + f"\n{ROOT}\n"
+                + tr("Your workspace and settings are kept. OpenLauncher starts again when it's done.")
+                + extra + note + "\n\n" + question):
             return
         try:
             if changed:
@@ -752,16 +797,16 @@ class OpenLauncher(tk.Tk):
     def try_preview(self):
         """Updates > Try the preview (stable v3 installs): the newest v3 pre-release if it's newer than this
         version, or the v3-testing branch in a git clone."""
-        title = "Try the preview"
+        title = tr("Try the preview")
         if not self._launcher_update_allowed(title):
             return
-        back = "\n\nTo come back: Updates > Back to stable (installs the newest stable release)."
+        back = tr("\n\nTo come back: Updates > Back to stable (installs the newest stable release).")
         if updater.is_git_clone():
             if messagebox.askyesno(
-                    title, f"This switches the git clone in\n{ROOT}\nto the {updater.PREVIEW_BRANCH} branch (v3 "
-                           "preview) and restarts OpenLauncher. Uncommitted changes are saved to a git stash and local "
-                           "commits to a backup branch first. Your workspace and config.json are not touched."
-                           + back + "\n\nSwitch now?"):
+                    title, tr("This switches the git clone in") + f"\n{ROOT}\nto the {updater.PREVIEW_BRANCH} "
+                    + tr(" branch (v3 preview) and restarts OpenLauncher. Uncommitted changes are saved to a git stash "
+                         "and local commits to a backup branch first. Your workspace and config.json are not touched.")
+                    + back + tr("\n\nSwitch now?")):
                 self._git_update(force=True, target=updater.PREVIEW_BRANCH)
             return
         self.set_launcher_state("busy")
@@ -776,25 +821,24 @@ class OpenLauncher(tk.Tk):
             self.q.put(lambda: self.set_launcher_state("check"))
             cur = updater.launcher_installed()
             if not ver or (cur and updater.vtuple(ver) <= updater.vtuple(cur)):
-                self.q.put(lambda: messagebox.showinfo(title, "There's no preview newer than this version right now. "
-                                                              "Check again later."))
+                self.q.put(lambda: messagebox.showinfo(title, tr("There's no preview newer than this version right now. Check again later.")))
                 return
             self.q.put(lambda: self._install_release(title, f"the OpenLauncher v{ver} preview",
-                                                     "Install the preview now?", version=ver, extra=back))
+                                                     tr("Install the preview now?"), version=ver, extra=back))
         threading.Thread(target=work, daemon=True).start()
 
     def back_to_stable(self):
         """Updates > Back to stable (v3 preview only): the newest v3 release (the newest v2 one before v3.0.0), or
         the main branch in a clone."""
-        title = "Back to stable"
+        title = tr("Back to stable")
         if not self._launcher_update_allowed(title):
             return
         if updater.is_git_clone():
             if messagebox.askyesno(
-                    title, f"This switches the git clone in\n{ROOT}\nback to the {updater.GIT_BRANCH} branch (stable "
-                           "launcher) and restarts OpenLauncher. Uncommitted changes are saved to a git stash and local "
-                           "commits to a backup branch first. Your workspace and config.json are not touched."
-                           "\n\nSwitch now?"):
+                    title, tr("This switches the git clone in") + f"\n{ROOT}\nback to the {updater.GIT_BRANCH} "
+                    + tr(" branch (stable launcher) and restarts OpenLauncher. Uncommitted changes are saved to a git stash "
+                         "and local commits to a backup branch first. Your workspace and config.json are not touched.")
+                    + tr("\n\nSwitch now?")):
                 self._git_update(force=True, target=updater.GIT_BRANCH)
             return
         self.set_launcher_state("busy")
@@ -808,9 +852,9 @@ class OpenLauncher(tk.Tk):
                 return
             self.q.put(lambda: self.set_launcher_state("check"))
             if not ver:
-                self.q.put(lambda: messagebox.showinfo(title, "No stable release was found. Check again later."))
+                self.q.put(lambda: messagebox.showinfo(title, tr("No stable release was found. Check again later.")))
                 return
-            self.q.put(lambda: self._install_release(title, f"OpenLauncher v{ver}", "Go back to stable now?",
+            self.q.put(lambda: self._install_release(title, f"OpenLauncher v{ver}", tr("Go back to stable now?"),
                                                      version=ver))
         threading.Thread(target=work, daemon=True).start()
 
@@ -874,27 +918,26 @@ class OpenLauncher(tk.Tk):
     def _build_question(self):
         _, titles = config.ista_db_status(self.cfg.get("ista_db"))
         on_demand = esys.option(self.cfg, "launch_labels") and esys.option(self.cfg, "launch_on_demand")
-        head, esys_line = (("You don't need a full build anymore.",
-                            "\u2022 E-Sys: OpenLauncher names each CAFD the first time you open it.")
+        head, esys_line = ((tr("You don't need a full build anymore."),
+                            tr("• E-Sys: OpenLauncher names each CAFD the first time you open it."))
                            if on_demand else
-                           ("The Backup Editor doesn't need a full build anymore.",
-                            "\u2022 E-Sys: Build labels on demand is off in Launch options, so E-Sys only shows names "
-                            "for CAFDs a full build has built. Turn it on and you don't need this."))
+                           (tr("The Backup Editor doesn't need a full build anymore."),
+                            tr("• E-Sys: Build labels on demand is off in Launch options, so E-Sys only shows names for CAFDs a full build has built. Turn it on and you don't need this.")))
         return (f"{head}\n\n{esys_line}\n"
-                "• BimmerCode Backup Editor: when you open it or import backups, it builds definitions for only "
-                "the CAFDs in your backups, usually in under a minute.\n\n"
-                "A full build reads every CAFD in your psdzdata for one main series and can take half an hour or "
-                "more. It's only needed for the command-line search tools.\n\n"
-                f"Option titles: {titles}.\n\nRun a full build anyway?")
+                + tr("• BimmerCode Backup Editor: when you open it or import backups, it builds definitions for only "
+                     "the CAFDs in your backups, usually in under a minute.\n\n"
+                     "A full build reads every CAFD in your psdzdata for one main series and can take half an hour or "
+                     "more. It's only needed for the command-line search tools.\n\n")
+                + tr("Option titles: ") + tr(titles) + tr(".\n\nRun a full build anyway?"))
 
     def run_step(self, step):
         if self.busy:
             return
         self.save(quiet=True)
         if step == "build" and not esys_ready(self.cfg):
-            messagebox.showerror("E-Sys", "Set the E-Sys folder first (it is used to decrypt your psdzdata).")
+            messagebox.showerror("E-Sys", tr("Set the E-Sys folder first (it is used to decrypt your psdzdata)."))
             return
-        if step == "build" and not messagebox.askyesno("Build definitions", self._build_question(), icon="question"):
+        if step == "build" and not messagebox.askyesno(tr("Build definitions"), self._build_question(), icon="question"):
             return
         self._lock(True)
 
@@ -914,24 +957,23 @@ class OpenLauncher(tk.Tk):
     def start_esys(self):
         self.save(quiet=True)
         if esys_running() and not messagebox.askyesno(
-                "E-Sys is already running", "An E-Sys window is already open. Two E-Sys instances can conflict "
-                                            "(PsdZ). Start another one anyway?"):
+                tr("E-Sys is already running"), tr("An E-Sys window is already open. Two E-Sys instances can conflict (PsdZ). Start another one anyway?")):
             return
         try:
             esys.check_esys(self.cfg)
         except SystemExit as e:
-            messagebox.showerror("Start E-Sys", str(e))
+            messagebox.showerror(tr("Start E-Sys"), str(e))
             return
         cfg = dict(self.cfg)
         if esys.option(cfg, "launch_clean"):      # troubleshooting: E-Sys.bat as is, nothing from OpenLauncher
             try:
                 pr = esys.launch_clean(cfg)
             except SystemExit as e:
-                messagebox.showerror("Start E-Sys (clean boot)", str(e))
+                messagebox.showerror(tr("Start E-Sys (clean boot)"), str(e))
                 return
-            self.write(f"E-Sys started with a clean boot: {os.path.join(cfg['esys_dir'], 'E-Sys.bat')} as it is "
-                       f"(pid {pr.pid}), without OpenLauncher's features. Turn Clean boot off in Launch options "
-                       "for labels and tools.")
+            self.write(tr("E-Sys started with a clean boot: ") + os.path.join(cfg['esys_dir'], 'E-Sys.bat')
+                       + tr(" as it is ") + f"(pid {pr.pid}), "
+                       + tr("without OpenLauncher's features. Turn Clean boot off in Launch options for labels and tools."))
             return
         self.btn_esys.state(["disabled"])
 
@@ -985,7 +1027,7 @@ class OpenLauncher(tk.Tk):
         if r.returncode == 0:
             self.write(f"Shortcut created: {r.stdout.strip()}")
         else:
-            messagebox.showerror("Desktop shortcut", r.stderr.strip() or "could not create the shortcut")
+            messagebox.showerror(tr("Desktop shortcut"), r.stderr.strip() or tr("could not create the shortcut"))
 
     def open_dir(self, path):
         os.makedirs(path, exist_ok=True)
