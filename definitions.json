@@ -1,6 +1,6 @@
 {
- "version": "2026.12.21.2",
- "date": "2026-12-21T22:03:45Z",
+ "version": "2026.12.21.3",
+ "date": "2026-12-21T23:02:53Z",
  "files": {
   "data/contexts/G20_LCI_ECE_320i_11FF.xml": "f621bfff2f28901354255ca0aa8813ae2d19cf7c1374d978c8b16aa5b2cfe5ee",
   "data/contexts/G20_LCI_US_330ixDrive_89FF.xml": "3bd5e3d83ecbd0503f18f3c57680cf1643e38f1bf9341c0bed12877df973592a",
@@ -1515,7 +1515,7 @@
   "names/legacy_FLM2.tsv": "e85a8655013cc6bfeef6d9d34ceccd6e4cc0b84ebbd053897571af4913bdbece",
   "names/versioned/ASD.tsv": "8a637022edae35b5860129de531323d74fcfef3a41f0b32d32ca9f0ff9063306",
   "names/versioned/BDC.tsv": "1925d9965f49756808fa0240fc27cfbb1d545a1e94627924195dc4e95f428cd9",
-  "names/versioned/BDC_01.tsv": "b7cc7e9026749e22e0d52ca65f16b8ed864af3607d0349898cf32ab4cc1bf9fe",
+  "names/versioned/BDC_01.tsv": "b69e66b7ad8705b9c325ef439aa8fe0a99d2b365bf7a68c0fa69220cffbdc733",
   "names/versioned/BDC_BODY3.tsv": "7913809a3cc0449e540235504e98f372eeb55798da5e616da894486f1505b4ff",
   "names/versioned/DKOMBI4.tsv": "42ce74ccb58be09c841b185b4636177f76043c91a80273ddac68df808d537855",
   "names/versioned/EPS.tsv": "27e1a8ca668e81cd1ef91a79c3b0fd4a0cbbe4c59f3d8ef24b91148481e4fd0b",
