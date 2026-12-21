@@ -7,3 +7,10 @@
 00007083	30D0	0	0	00100000b		RCM_ENABLE_REMOTE_ENGINESTART	BMW's coding rule: 01 only with option 1CR (Remote Engine Start); E-Sys Plus's list has this name at this field (issue #29)	016-034
 00007083	30D0	0	0	00100000b	00	nicht_aktiv		016-034
 00007083	30D0	0	0	00100000b	01	aktiv		016-034
+# Settings that option 1CR (Remote Engine Start) changes, found through BMW's coding rules (issue #29).
+00007083	3110	7	7	00000001b		ASP_STANDHEIZUNG	BMW's coding rule for this field uses option 1CR (Remote Engine Start); E-Sys Plus's list has this name for it	019_132_200-034
+00007083	3110	7	7	00000001b	00	nicht_aktiv		019_132_200-034
+00007083	3110	7	7	00000001b	01	aktiv		019_132_200-034
+00007083	3142	6	6	00010000b		LRE_LHZ_VOKO	BMW's coding rule for this field uses option 1CR (Remote Engine Start); E-Sys Plus's list has this name for it	019_132_200-034
+00007083	3142	6	6	00010000b	00	nicht_aktiv		019_132_200-034
+00007083	3142	6	6	00010000b	01	aktiv		019_132_200-034
