@@ -52,16 +52,13 @@ pub const DECRYPT_SOME_FAILED: i32 = 3;
 pub const NASHORN_LAST: u32 = 14;
 
 /// E-Sys version prefixes the in-E-Sys Apply tools were tested on.
-pub const TESTED_ESYS: &[&str] = &["25."];
+pub const TESTED_ESYS: &[&str] = &["25.", "26."];
 
 /// Built-in Nashorn Shell main class (Java <= 14).
 pub const BUILTIN_SHELL: &str = "jdk.nashorn.tools.Shell";
 
 /// OpenJDK standalone Nashorn Shell main class (Java 15+).
 pub const STANDALONE_SHELL: &str = "org.openjdk.nashorn.tools.Shell";
-
-/// Settings label referenced in the Java 15+ gate message.
-pub const EXPERIMENTAL_LABEL: &str = "Experimental: E-Sys 26.x (Java 17)";
 
 /// Pinned commit in `shamair28/OpenCAFDMap` from which standalone Nashorn files are downloaded.
 pub const NASHORN_COMMIT: &str = "882bca9dedf58e3dfd1c912ff920ca5469ebf6dc";
@@ -477,23 +474,12 @@ pub fn ensure_nashorn(
     })
 }
 
-/// Check the E-Sys JRE's Java version and gate Java 15+ behind `cfg.experimental_java17`.
-/// Downloads standalone Nashorn if needed on Java 15+. Returns the detected Java major version.
+/// Check the E-Sys JRE's Java version. Java 15+ (E-Sys 26.x) has no Nashorn of its own and gets the
+/// standalone one, downloaded if this install has none. Returns the detected Java major version.
 pub fn check_java(paths: &Paths, out: impl FnMut(&str)) -> Result<u32> {
     let esys_dir = Path::new(&paths.cfg.esys_dir);
     let j = java_major(esys_dir).unwrap_or(0);
     if j > NASHORN_LAST {
-        let ver = esys_version(esys_dir);
-        let ver_disp = if ver.is_empty() {
-            "unknown version"
-        } else {
-            &ver
-        };
-        if !paths.cfg.experimental_java17 {
-            bail!(
-                "This E-Sys ({ver_disp}) uses Java {j}. OpenLauncher's support for it is experimental: turn on Settings > Options > \"{EXPERIMENTAL_LABEL}\" to try it."
-            );
-        }
         ensure_nashorn(&paths.root, &paths.workspace, out)?;
     }
     Ok(j)
@@ -536,7 +522,7 @@ pub fn builtin_spec(esys_dir: &Path, props: &HashMap<String, String>) -> BatSpec
         .get("UI.Scale")
         .map(String::as_str)
         .unwrap_or("auto");
-    let vm_options = vec![
+    let mut vm_options = vec![
         "-Xmx1024m".to_string(),
         "-XX:ThreadStackSize=1024".to_string(),
         "-Dcom.sun.management.jmxremote".to_string(),
@@ -548,6 +534,10 @@ pub fn builtin_spec(esys_dir: &Path, props: &HashMap<String, String>) -> BatSpec
         "-Dsun.java2d.uiScale.enabled=true".to_string(),
         format!("-Dsun.java2d.uiScale={ui_scale}"),
     ];
+    // E-Sys 26.x's own E-Sys.bat has it: its reflection needs it on Java 17
+    if java_major(esys_dir).unwrap_or(0) > NASHORN_LAST {
+        vm_options.push("--add-opens=java.base/java.lang=ALL-UNNAMED".to_string());
+    }
     BatSpec {
         source: "built-in (E-Sys 25.10 layout)".to_string(),
         classpath: builtin_classpath(esys_dir),
@@ -1096,10 +1086,6 @@ pub fn launch_command(
             if paths.cfg.try_untested_esys { "1" } else { "0" }
         ),
         format!(
-            "-Docm.experimental={}",
-            if java_ver > NASHORN_LAST { "1" } else { "0" }
-        ),
-        format!(
             "-Docm.ui={}",
             if paths.cfg.ui_language == "zh-CN" {
                 "zh-CN"
@@ -1258,7 +1244,7 @@ pub fn launch(paths: &Paths, exe_path: Option<&Path>) -> Result<Child> {
             .unwrap_or_else(|| paths.root.join("lib").join("nashorn"));
         writeln!(
             lf,
-            "# {EXPERIMENTAL_LABEL}: on (standalone Nashorn from {})",
+            "# standalone Nashorn from {}",
             nashorn_from.display()
         )?;
     }
@@ -1456,14 +1442,13 @@ mod tests {
             make_fake_esys(&esys_dir, ver_str, "25.10.03");
             let mut cfg = Config::default();
             cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
-            cfg.experimental_java17 = false;
             let paths = Paths::new(tmp.path().join("root"), cfg);
             assert_eq!(check_java(&paths, |_| {}).unwrap(), expected);
         }
     }
 
     #[test]
-    fn test_java_17_needs_the_setting() {
+    fn test_java_17_needs_no_setting() {
         let tmp = TempDir::new().unwrap();
         let esys_dir = tmp.path().join("esys");
         make_fake_esys(&esys_dir, "17.0.16", "26.04.02");
@@ -1473,20 +1458,44 @@ mod tests {
         cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
         cfg.workspace = tmp.path().join("ws").to_string_lossy().into_owned();
 
-        // Off -> error naming EXPERIMENTAL_LABEL
-        cfg.experimental_java17 = false;
-        let paths_off = Paths::new(&root, cfg.clone());
-        let err = check_java(&paths_off, |_| {}).unwrap_err();
-        assert!(
-            err.to_string().contains(EXPERIMENTAL_LABEL),
-            "unexpected error: {err}"
-        );
-
-        // On -> succeeds (uses repo lib/nashorn)
+        // uses repo lib/nashorn
         if root.join("lib").join("nashorn").is_dir() {
-            cfg.experimental_java17 = true;
-            let paths_on = Paths::new(&root, cfg);
-            assert_eq!(check_java(&paths_on, |_| {}).unwrap(), 17);
+            let paths = Paths::new(&root, cfg);
+            assert_eq!(check_java(&paths, |_| {}).unwrap(), 17);
+        }
+    }
+
+    /// The Apply buttons (Cheat Sheet, FA Helper) work without "Try anyway" on the tested versions.
+    #[test]
+    fn test_apply_is_on_for_25_and_26() {
+        for (ver, tested) in [
+            ("25.10.03", true),
+            ("26.04.02", true),
+            ("26.10.01", true),
+            ("24.09.01", false),
+            ("27.03.00", false),
+            ("3.35.3", false),
+        ] {
+            assert_eq!(TESTED_ESYS.iter().any(|p| ver.starts_with(p)), tested, "{ver}");
+        }
+    }
+
+    /// Without a usable E-Sys.bat, a Java 17 E-Sys still gets --add-opens; older Java doesn't (Java 8 won't start).
+    #[test]
+    fn test_builtin_spec_add_opens_only_on_java_15_plus() {
+        for (java, esys_ver, want) in [
+            ("1.8.0_292", "3.35.3", false),
+            ("11.0.15", "25.10.03", false),
+            ("17.0.16", "26.10.01", true),
+        ] {
+            let tmp = TempDir::new().unwrap();
+            let esys_dir = tmp.path().join("esys");
+            make_fake_esys(&esys_dir, java, esys_ver);
+            let spec = builtin_spec(&esys_dir, &HashMap::new());
+            let has = spec
+                .vm_options
+                .contains(&"--add-opens=java.base/java.lang=ALL-UNNAMED".to_string());
+            assert_eq!(has, want, "Java {java}");
         }
     }
 
@@ -1755,7 +1764,6 @@ mod tests {
         let mut cfg = Config::default();
         cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
         cfg.workspace = tmp.path().join("ws").to_string_lossy().into_owned();
-        cfg.experimental_java17 = true;
         cfg.launch_on_demand = false;
         let paths = Paths::new(&root, cfg);
 
@@ -1763,7 +1771,7 @@ mod tests {
         assert_eq!(jv, 17);
         assert!(!cmd.contains(&"-Dnashorn.args=--no-deprecation-warning".to_string()));
         assert!(!cmd.iter().any(|a| a.starts_with("-Docm.runtime=")));
-        assert!(cmd.contains(&"-Docm.experimental=1".to_string()));
+        assert!(cmd.contains(&"-Docm.testedEsys=25.,26.".to_string()));
         assert!(cmd.contains(&STANDALONE_SHELL.to_string()));
 
         let cp_idx = cmd.iter().position(|a| a == "-cp").unwrap();

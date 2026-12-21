@@ -2,8 +2,7 @@
 
 Java removed its built-in JavaScript engine (Nashorn) in Java 15. E-Sys 26.04 runs on Java 17, so OpenLauncher starts
 it with OpenJDK's standalone Nashorn instead (`org.openjdk.nashorn.tools.Shell`, see `ocm/esys.py script_runner`).
-E-Sys on Java 8-14 keeps using the JRE's own Nashorn; this folder isn't used there. Java 15+ is experimental: OpenLauncher only
-starts it with Settings > Options > "Experimental: E-Sys 26.x (Java 17)" on.
+E-Sys on Java 8-14 keeps using the JRE's own Nashorn; this folder isn't used there.
 
 **Release installs don't include this folder** (only E-Sys on Java 15+ needs it). The first time OpenLauncher starts
 such an E-Sys, it downloads the jars and licence texts from this folder at commit `882bca9`

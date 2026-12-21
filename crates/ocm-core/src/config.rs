@@ -31,7 +31,7 @@ fn default_true() -> bool {
     true
 }
 
-/// Settings stored in `<root>/config.json` (all 19 keys from `ocm/config.py`).
+/// Settings stored in `<root>/config.json` (all 18 keys from `ocm/config.py`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Config {
     #[serde(default = "default_ui_language")]
@@ -48,8 +48,6 @@ pub struct Config {
     pub context: String,
     #[serde(default)]
     pub try_untested_esys: bool,
-    #[serde(default)]
-    pub experimental_java17: bool,
     #[serde(default)]
     pub esys_ui_scale: String,
     #[serde(default)]
@@ -84,7 +82,6 @@ impl Default for Config {
             workspace: String::new(),
             context: default_context(),
             try_untested_esys: false,
-            experimental_java17: false,
             esys_ui_scale: String::new(),
             esys_language: String::new(),
             launch_labels: true,
@@ -578,10 +575,10 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let root = tmp.path();
 
-        // Missing keys get defaults, unknown keys are ignored
+        // Missing keys get defaults, unknown keys (and the removed experimental_java17) are ignored
         fs::write(
             root.join("config.json"),
-            r#"{"series": "F030", "esys_dir": "C:\\Fake\\ESys", "unknown_extra": 123}"#,
+            r#"{"series": "F030", "esys_dir": "C:\\Fake\\ESys", "unknown_extra": 123, "experimental_java17": false}"#,
         )
         .unwrap();
 
@@ -596,7 +593,6 @@ mod tests {
         assert!(cfg.launch_backup);
         assert!(!cfg.launch_clean);
         assert!(!cfg.try_untested_esys);
-        assert!(!cfg.experimental_java17);
         assert!(!cfg.export_all_versions);
         assert_eq!(cfg.workspace, root.join("workspace").to_string_lossy());
 
@@ -609,7 +605,8 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(parsed["workspace"], "");
         assert!(parsed.get("unknown_extra").is_none());
-        assert_eq!(parsed.as_object().unwrap().len(), 19);
+        assert!(parsed.get("experimental_java17").is_none());
+        assert_eq!(parsed.as_object().unwrap().len(), 18);
 
         // Custom workspace is preserved on save
         let custom_ws = root.join("custom_ws");

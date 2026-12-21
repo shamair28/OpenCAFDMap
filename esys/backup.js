@@ -28,10 +28,10 @@
     svt: cls("com.bmw.esys.domain.svt.SvtLogic"),
     fh: cls("com.bmw.esys.gui.DefaultFileHandlingController")
   };
-  // Tested on E-Sys 25.x. Other versions are tried too (soft gate): it only reads E-Sys's documents and writes copies,
+  // Tested on E-Sys 25.x and 26.x. Other versions are tried too (soft gate): it only reads E-Sys's documents and writes copies,
   // and it switches itself off if the classes it needs aren't there.
   var ESYS_VER = String(System.getProperty("ocm.esysVersion") || "");
-  var TESTED = String(System.getProperty("ocm.testedEsys") || "25.").split(",").some(function (p) {
+  var TESTED = String(System.getProperty("ocm.testedEsys") || "25.,26.").split(",").some(function (p) {
     return p && ESYS_VER.indexOf(p) === 0;
   });
   if (!DATA_DIR || !C.esys || !C.tree || !C.fal || !C.svt || !C.fh) {

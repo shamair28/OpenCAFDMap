@@ -481,16 +481,13 @@
   // Soft gate: on E-Sys versions it wasn't tested on, the window still runs (checking, Go to), but Apply - which edits
   // through E-Sys's FDL Editor internals - is off unless "Try anyway" is set in OpenLauncher (-Docm.tryUntested=1).
   var ESYS_VER = String(System.getProperty("ocm.esysVersion") || "");
-  var TESTED = String(System.getProperty("ocm.testedEsys") || "25.").split(",").some(function (p) {
+  var TESTED = String(System.getProperty("ocm.testedEsys") || "25.,26.").split(",").some(function (p) {
     return p && ESYS_VER.indexOf(p) === 0;
   });
-  // an experimental Java 17 E-Sys (OpenLauncher > Settings > Experimental: E-Sys 26.x) was opted into, Apply included
-  var EXPERIMENTAL = String(System.getProperty("ocm.experimental")) === "1";
-  var TRY = String(System.getProperty("ocm.tryUntested")) === "1" || EXPERIMENTAL;
+  var TRY = String(System.getProperty("ocm.tryUntested")) === "1";
   var cheat = null;
   if (!TESTED) log("Cheat Sheet window on untested E-Sys " + (ESYS_VER || "(unknown version)") + ": Apply "
-                   + (EXPERIMENTAL ? "enabled (experimental E-Sys 26.x support)"
-                      : TRY ? "enabled (Try anyway)" : "off (enable Try anyway in OpenLauncher)"));
+                   + (TRY ? "enabled (Try anyway)" : "off (enable Try anyway in OpenLauncher)"));
   try {
     var CONTRIB = System.getProperty("ocm.contrib") ? String(System.getProperty("ocm.contrib")) : null;
     cheat = load(new File(new File(String(System.getProperty("ocm.agent"))).getParentFile(), "cheatsheet.js").getPath())({
@@ -696,5 +693,6 @@
     if (cheat) cheat.tick();
   }
 
-  return { tick: tick, compare: compare, writeDiff: writeDiff, cheat: function () { return cheat; } };
+  return { tick: tick, compare: compare, writeDiff: writeDiff, cheat: function () { return cheat; },
+           fa: function () { return faHelper; } };
 });

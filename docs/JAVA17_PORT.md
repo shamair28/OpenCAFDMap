@@ -2,11 +2,19 @@
 
 Working notes for the `java-17-compat` branch (based on `v3-testing`).
 
-## Status (2026-11-23): option A works, as an experimental setting
-**Settings > Options > "Experimental: E-Sys 26.x (Java 17)"** (`experimental_java17` in config.json, off by default).
-Off: an E-Sys on Java 15+ isn't started (also not for Build definitions), and the message names the setting. On:
-OpenLauncher starts it with the standalone Nashorn, and the Cheat Sheet / FA Helper Apply buttons are allowed there
-(the opt-in replaces "Try anyway" for these versions; `-Docm.experimental=1`). E-Sys on Java 8-14 is unaffected.
+## Status (2026-12-21): option A, on by default
+E-Sys 26.x starts like any other version, without a setting. 26.x is in `TESTED_ESYS`, so the Cheat Sheet and FA Helper
+Apply buttons work without "Try anyway". The old "Experimental: E-Sys 26.x (Java 17)" option (`experimental_java17`) is
+gone; the key is ignored in an existing config.json. E-Sys on Java 8-14 is unaffected.
+
+Tested on 26.04.02 and 26.10.01, from a copy without `lib/nashorn/` (like a release install):
+- FA->FP mapping, 5 decrypted CAFDs, 2 definitions built on demand and the headless agent's label counts: identical to
+  25.10.03.
+- Live windows (`python tests\live_apply.py <E-Sys folder> <NCD or FA .xml>`): Cheat Sheet Apply and FA Helper Apply pass on
+  26.04.02, 26.10.01 and 25.10.03.
+- **Not checked**: FA/SVT backup and DTC against a car on 26.x.
+
+## Status (2026-11-23)
 
 With OpenJDK's standalone Nashorn 15.7 (`lib/nashorn/`, see its README) on E-Sys 26.04.02:
 - **E-Sys starts through OpenLauncher**; the agent loads, and the OpenLauncher section shows Compare NCD, Cheat Sheet,
@@ -18,8 +26,6 @@ With OpenJDK's standalone Nashorn 15.7 (`lib/nashorn/`, see its README) on E-Sys
   the agent labels the live tree, and Apply picks a listed value and sets a custom value through E-Sys's own edit path
   (26.04: `FdlTreeController`, 25.10: `FDLController`). Passes on 26.04.02 and 25.10.03.
 - **E-Sys 25.10** (Java 11) still uses the JRE's own Nashorn; same results as before.
-- **Not checked yet**: the tools' views on screen (a screen overlay on the test PC hid them), FA Helper Apply, FA/SVT
-  backup and DTC against a car. 26.x is not in `TESTED_ESYS` (`ocm/esys.py`); the experimental setting is the opt-in.
 
 Changes on the branch: `ocm/esys.py` (E-Sys.bat module options; `script_runner` picks the standalone Nashorn on Java
 15+ and passes `--add-opens` to headless scripts), `esys/*.js` (moved GUI classes looked up under both names;

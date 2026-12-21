@@ -243,8 +243,8 @@ fn lookup_zh(text: &str) -> Option<&'static str> {
         "Export every CAFD version (bigger; otherwise the newest 3 plus the versions in your BimmerCode backups)" => {
             "导出每个 CAFD 版本（体积更大；否则只保留最新 3 个，外加备份里的版本）"
         }
-        "Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested with (tested: 25.x)" => {
-            "仍然尝试：允许在未经测试的 E-Sys 版本上应用速查表（已测试：25.x）"
+        "Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested with (tested: 25.x and 26.x)" => {
+            "仍然尝试：允许在未经测试的 E-Sys 版本上应用速查表（已测试：25.x 和 26.x）"
         }
         "Save settings" => "保存设置",
         "Open logs folder" => "打开日志文件夹",

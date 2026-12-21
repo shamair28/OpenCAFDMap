@@ -196,7 +196,6 @@ struct SettingsForm {
     ista_db: String,
     export_all_versions: bool,
     try_untested_esys: bool,
-    experimental_java17: bool,
 }
 
 impl SettingsForm {
@@ -223,7 +222,6 @@ impl SettingsForm {
             ista_db: cfg.ista_db.clone(),
             export_all_versions: cfg.export_all_versions,
             try_untested_esys: cfg.try_untested_esys,
-            experimental_java17: cfg.experimental_java17,
         }
     }
 }
@@ -518,10 +516,6 @@ impl LauncherApp {
                 ver.clone()
             };
             let (detail, level) = match java_ver {
-                Some(j) if j > esys::NASHORN_LAST && !self.cfg.experimental_java17 => (
-                    format!("Java {j} · {folder_name}"),
-                    StatLevel::Warn,
-                ),
                 Some(j) => (format!("Java {j} · {folder_name}"), StatLevel::Ok),
                 None => (folder_name, StatLevel::Ok),
             };
@@ -649,7 +643,6 @@ impl LauncherApp {
         self.cfg.ista_db = self.form.ista_db.trim().to_string();
         self.cfg.export_all_versions = self.form.export_all_versions;
         self.cfg.try_untested_esys = self.form.try_untested_esys;
-        self.cfg.experimental_java17 = self.form.experimental_java17;
 
         if let Err(e) = config::save(&self.root, &self.cfg) {
             self.write_log(format!("ERROR: could not save config.json: {e}"));
@@ -2861,7 +2854,6 @@ impl LauncherApp {
             || self.form.ista_db.trim() != cur.ista_db.trim()
             || self.form.export_all_versions != cur.export_all_versions
             || self.form.try_untested_esys != cur.try_untested_esys
-            || self.form.experimental_java17 != cur.experimental_java17
     }
 
     fn ui_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -3457,27 +3449,9 @@ impl LauncherApp {
                 ui.checkbox(&mut self.form.export_all_versions, export_lbl);
                 ui.add_space(4.0);
                 let try_lbl = self.t(
-                    "Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested with (tested: 25.x)",
+                    "Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested with (tested: 25.x and 26.x)",
                 );
                 ui.checkbox(&mut self.form.try_untested_esys, try_lbl);
-                ui.add_space(4.0);
-                ui.checkbox(&mut self.form.experimental_java17, esys::EXPERIMENTAL_LABEL);
-                ui.horizontal(|ui| {
-                    ui.add_space(24.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(
-                                "Starts E-Sys versions on Java 17 with OpenJDK's standalone Nashorn (downloaded once \
-                                 from the Open CAFD Map repository when such an E-Sys is first started), Apply buttons \
-                                 included. Tested on 26.04: labels, on-demand definitions, Cheat Sheet Apply, Build \
-                                 definitions. Not yet: FA Helper, DTC and FA/SVT backup with a car.",
-                            )
-                            .color(theme::MUTED)
-                            .size(11.5),
-                        )
-                        .wrap(),
-                    );
-                });
             });
     }
 
@@ -4382,7 +4356,6 @@ mod tests {
         assert_eq!(form.context, "G20_LCI_US_330ixDrive_89FF.xml");
         assert!(!form.export_all_versions);
         assert!(!form.try_untested_esys);
-        assert!(!form.experimental_java17);
     }
 
     #[test]

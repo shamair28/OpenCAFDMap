@@ -700,5 +700,5 @@
   return { build: build, check: check, tables: tables, optionList: optionList,
            // for headless tests
            _: { copyList: copyList, applyState: applyState, stateOf: stateOf, targetCafds: targetCafds,
-                possibleISteps: possibleISteps, cafds: cafds } };
+                possibleISteps: possibleISteps, cafds: cafds, faLogics: faLogics } };
 });
