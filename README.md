@@ -226,7 +226,9 @@ The names are the heart of the project, and every name helps everyone with that 
 1. Add a row to `names\<ECU>.tsv`, or a definition XML / cheat sheet to `definitions\`.
 2. Say where the names come from.
 3. Run **Check contributions**.
-4. Open a pull request.
+4. Open a pull request against `main`.
+
+Code changes go to a testing branch instead: `v3-testing` for the Python launcher and E-Sys scripts, `rust-test` for the Rust launcher. See [Where to send your pull request](CONTRIBUTING.md#where-to-send-your-pull-request).
 
 ## Command line
 ```
