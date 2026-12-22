@@ -3,7 +3,7 @@
 //!
 //! Direct port of `ocm/check_names.py`. Runs without any BMW data.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -11,10 +11,11 @@ use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 use flate2::read::GzDecoder;
+use indexmap::IndexMap;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use regex::Regex;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags};
 use walkdir::WalkDir;
 
 use crate::versions;
@@ -30,8 +31,25 @@ pub struct CheckResult {
 /// Key identifying a name row: `(cafd_id, address, start, end_or_start, mask, value_hex)`.
 pub type NameKey = (String, String, String, String, String, String);
 
-/// Recorded version-scoped name entry: `(range, name, where)`.
+/// Every-version rows in file order: key -> `(name, where)`.
+pub type NameKeys = IndexMap<NameKey, (String, String)>;
+
+/// Recorded version-scoped row: `(range, name, where)`; the name is empty for a comment-only row.
 pub type ScopedEntry = ((Option<i64>, Option<i64>), String, String);
+
+/// Version-scoped rows in file order.
+pub type ScopedKeys = IndexMap<NameKey, Vec<ScopedEntry>>;
+
+/// What [`db_report`] found: messages, without the "not found:" / "not checked:" in front.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DbReport {
+    /// Every-version rows that match nothing in the DB.
+    pub missing: Vec<String>,
+    /// Version-scoped rows, once per CAFD version in their range that is in the DB but lacks the field or value.
+    pub scoped_missing: Vec<String>,
+    /// Version ranges the DB has no CAFD version for.
+    pub unavailable: Vec<String>,
+}
 
 fn is_hex8_upper(s: &str) -> bool {
     s.len() == 8 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'))
@@ -147,8 +165,8 @@ pub fn check_file(
     path: &Path,
     errors: &mut Vec<String>,
     warnings: &mut Vec<String>,
-    keys: &mut BTreeMap<NameKey, (String, String)>,
-    scoped_keys: &mut BTreeMap<NameKey, Vec<ScopedEntry>>,
+    keys: &mut NameKeys,
+    scoped_keys: &mut ScopedKeys,
 ) {
     let rel = relpath(root, path);
     let scoped = parent_name(path).eq_ignore_ascii_case("versioned");
@@ -277,11 +295,16 @@ pub fn check_file(
             vhex.to_string(),
         );
 
-        if !name.is_empty() && scoped {
+        if scoped {
+            // rows conflict only where their ranges overlap; they win over every-version rows
             for r in rng {
                 if let Some(prev_list) = scoped_keys.get(&key) {
                     for (prev_r, prev_name, prev_where) in prev_list {
-                        if prev_name != name && versions::overlap(r, *prev_r) {
+                        if !name.is_empty()
+                            && !prev_name.is_empty()
+                            && prev_name != name
+                            && versions::overlap(r, *prev_r)
+                        {
                             errors.push(format!(
                                 "{where_str}: '{name}' conflicts with '{prev_name}' at {prev_where} for {}",
                                 versions::text(r.0, r.1)
@@ -855,50 +878,99 @@ pub fn check_xml(
     n
 }
 
-/// Report name keys that match no datagroup/function/value in a local SQLite definition DB.
-pub fn db_report(
-    keys: &BTreeMap<NameKey, (String, String)>,
-    db_path: &Path,
-) -> Result<Vec<String>> {
+/// `pk`s of the CAFD versions that have this row's datagroup, function or value.
+fn db_matches(con: &Connection, key: &NameKey) -> Result<HashSet<i64>> {
+    let (cid, addr, st, en, mask, vhex) = key;
+    let (s_num, e_num) = (st.parse().unwrap_or(-1i64), en.parse().unwrap_or(-1i64));
+    let pk = |r: &rusqlite::Row| r.get::<_, i64>(0);
+    let found: rusqlite::Result<HashSet<i64>> = if st.is_empty() {
+        con.prepare_cached(
+            "SELECT c.pk FROM datagroup d JOIN cafd c ON c.pk=d.cafd_pk \
+             WHERE c.cafd_id=? AND d.address=?",
+        )?
+        .query_map(params![cid, addr], pk)?
+        .collect()
+    } else if vhex.is_empty() {
+        con.prepare_cached(
+            "SELECT c.pk FROM func f JOIN cafd c ON c.pk=f.cafd_pk \
+             WHERE c.cafd_id=? AND f.address=? AND f.start=? AND f.end=? AND f.mask=?",
+        )?
+        .query_map(params![cid, addr, s_num, e_num, mask], pk)?
+        .collect()
+    } else {
+        con.prepare_cached(
+            "SELECT c.pk FROM val v JOIN func f ON f.pk=v.func_pk JOIN cafd c ON c.pk=f.cafd_pk \
+             WHERE c.cafd_id=? AND f.address=? AND f.start=? AND f.end=? AND f.mask=? AND v.hex=?",
+        )?
+        .query_map(params![cid, addr, s_num, e_num, mask, vhex], pk)?
+        .collect()
+    };
+    Ok(found?)
+}
+
+/// Compare name rows with a local SQLite definition DB. An every-version row has to match in some version of its
+/// CAFD; a version-scoped row in every version of its range that the DB has.
+pub fn db_report(keys: &NameKeys, scoped_keys: &ScopedKeys, db_path: &Path) -> Result<DbReport> {
     let con = Connection::open_with_flags(
         db_path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .with_context(|| format!("failed to open DB {}", db_path.display()))?;
 
-    let mut stmt_dg = con.prepare(
-        "SELECT 1 FROM datagroup d JOIN cafd c ON c.pk=d.cafd_pk \
-         WHERE c.cafd_id=? AND d.address=? LIMIT 1",
-    )?;
-    let mut stmt_fn = con.prepare(
-        "SELECT 1 FROM func f JOIN cafd c ON c.pk=f.cafd_pk \
-         WHERE c.cafd_id=? AND f.address=? AND f.start=? AND f.end=? AND f.mask=? LIMIT 1",
-    )?;
-    let mut stmt_val = con.prepare(
-        "SELECT 1 FROM val v JOIN func f ON f.pk=v.func_pk JOIN cafd c ON c.pk=f.cafd_pk \
-         WHERE c.cafd_id=? AND f.address=? AND f.start=? AND f.end=? AND f.mask=? AND v.hex=? LIMIT 1",
-    )?;
-
-    let mut miss = Vec::new();
-    for ((cid, addr, st, en, mask, vhex), (name, where_str)) in keys {
-        let found = if st.is_empty() {
-            stmt_dg.exists(rusqlite::params![cid, addr])?
-        } else if vhex.is_empty() {
-            let s_num: i64 = st.parse().unwrap_or(-1);
-            let e_num: i64 = en.parse().unwrap_or(-1);
-            stmt_fn.exists(rusqlite::params![cid, addr, s_num, e_num, mask])?
-        } else {
-            let s_num: i64 = st.parse().unwrap_or(-1);
-            let e_num: i64 = en.parse().unwrap_or(-1);
-            stmt_val.exists(rusqlite::params![cid, addr, s_num, e_num, mask, vhex])?
-        };
-        if !found {
-            miss.push(format!(
+    let mut report = DbReport::default();
+    for (key, (name, where_str)) in keys {
+        if db_matches(&con, key)?.is_empty() {
+            report.missing.push(format!(
                 "{where_str}: '{name}' matches nothing in your DB (other series, or a typo?)"
             ));
         }
     }
-    Ok(miss)
+
+    // CAFD id -> its versions in the DB: (pk, version, versions::key)
+    let mut available: HashMap<&str, Vec<(i64, String, i64)>> = HashMap::new();
+    for (key, rows) in scoped_keys {
+        let cid = key.0.as_str();
+        if !available.contains_key(cid) {
+            let found: rusqlite::Result<Vec<_>> = con
+                .prepare_cached(
+                    "SELECT pk, version, main, sub, patch FROM cafd WHERE cafd_id=? \
+                     ORDER BY main, sub, patch",
+                )?
+                .query_map([cid], |r| {
+                    let num = versions::key(r.get(2)?, r.get(3)?, r.get(4)?);
+                    Ok((r.get(0)?, r.get(1)?, num))
+                })?
+                .collect();
+            available.insert(cid, found?);
+        }
+        let matches = db_matches(&con, key)?;
+        for (bounds, name, where_str) in rows {
+            let label = if name.is_empty() {
+                where_str.clone()
+            } else {
+                format!("{where_str}: '{name}'")
+            };
+            let mut covered = false;
+            for (pk, ver, num) in &available[cid] {
+                if !versions::overlap(*bounds, (Some(*num), Some(*num))) {
+                    continue;
+                }
+                covered = true;
+                if !matches.contains(pk) {
+                    report.scoped_missing.push(format!(
+                        "{label}: field or value not found in CAFD {cid} {ver}"
+                    ));
+                }
+            }
+            if !covered {
+                report.unavailable.push(format!(
+                    "{label}: no version of CAFD {cid} in your DB for {}",
+                    versions::text(bounds.0, bounds.1)
+                ));
+            }
+        }
+    }
+    Ok(report)
 }
 
 fn sorted_files_with_suffix(dir: &Path, suffix_lower: &str) -> Vec<PathBuf> {
@@ -947,8 +1019,8 @@ pub fn check_files(
 ) -> Result<CheckResult> {
     let mut errors: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
-    let mut keys: BTreeMap<NameKey, (String, String)> = BTreeMap::new();
-    let mut scoped_keys: BTreeMap<NameKey, Vec<ScopedEntry>> = BTreeMap::new();
+    let mut keys = NameKeys::new();
+    let mut scoped_keys = ScopedKeys::new();
 
     let mut n_xml = 0usize;
     let mut n_xml_fn = 0usize;
@@ -996,18 +1068,28 @@ pub fn check_files(
     );
     out(&summary);
 
-    if let Some(db) = db_path {
+    if let Some(db) = db_path.filter(|_| errors.is_empty()) {
         if db.exists() {
-            let miss = db_report(&keys, db)?;
-            for m in &miss {
+            let report = db_report(&keys, &scoped_keys, db)?;
+            for m in report.missing.iter().chain(&report.scoped_missing) {
                 out(&format!("not found: {m}"));
+            }
+            for m in &report.unavailable {
+                out(&format!("not checked: {m}"));
             }
             let db_name = db.file_name().and_then(|s| s.to_str()).unwrap_or("");
             out(&format!(
-                "{}/{} names match your DB ({db_name})",
-                keys.len().saturating_sub(miss.len()),
+                "{}/{} unscoped names match your DB ({db_name})",
+                keys.len().saturating_sub(report.missing.len()),
                 keys.len()
             ));
+            if !scoped_keys.is_empty() {
+                out(&format!(
+                    "Version-scoped checks: {} missing field/value matches, {} ranges with no local version",
+                    report.scoped_missing.len(),
+                    report.unavailable.len()
+                ));
+            }
         } else {
             out(&format!("no DB at {}; skipped the DB check", db.display()));
         }
@@ -1067,8 +1149,8 @@ mod tests {
         fs::write(&p, content).unwrap();
         let mut errors = Vec::new();
         let mut warnings = Vec::new();
-        let mut keys = BTreeMap::new();
-        let mut scoped = BTreeMap::new();
+        let mut keys = NameKeys::new();
+        let mut scoped = ScopedKeys::new();
         check_file(tmp.path(), &p, &mut errors, &mut warnings, &mut keys, &mut scoped);
         errors
     }
@@ -1304,6 +1386,77 @@ mod tests {
         let res = check_repo(root, Some(&db_path), |l| lines.push(l.to_string())).unwrap();
         assert!(res.errors.is_empty(), "{:?}", res.errors);
         assert!(lines.iter().any(|l| l.contains("not found:") && l.contains("FN_MISS")));
-        assert!(lines.iter().any(|l| l.contains("3/4 names match your DB (defs.sqlite)")));
+        assert!(lines.contains(&"3/4 unscoped names match your DB (defs.sqlite)".to_string()));
+        assert!(!lines.iter().any(|l| l.contains("Version-scoped checks")));
+
+        // with format errors there's no point in looking the rows up
+        fs::write(root.join("names/bad.tsv"), format!("{CID}\tXYZ\t\t\t\t\tGRP\tsrc\n")).unwrap();
+        lines.clear();
+        let res = check_repo(root, Some(&db_path), |l| lines.push(l.to_string())).unwrap();
+        assert!(!res.errors.is_empty());
+        assert!(!lines.iter().any(|l| l.contains("your DB")), "{lines:?}");
+    }
+
+    // Ported from tests/test_check_versioned.py ::
+    // Check::test_db_reports_missing_values_and_unavailable_versions_separately
+    #[test]
+    fn test_db_report_checks_every_version_of_a_range() {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path();
+        let db_path = root.join("defs.sqlite");
+        {
+            // 062_000_001 has value 03, 062_000_002 has the field without it
+            let con = Connection::open(&db_path).unwrap();
+            con.execute_batch(crate::defdb::SCHEMA).unwrap();
+            con.execute_batch(
+                "INSERT INTO cafd(pk,cafd_id,main,sub,patch,version) VALUES
+                   (1,'000017BE',62,0,1,'062_000_001'), (2,'000017BE',62,0,2,'062_000_002');
+                 INSERT INTO func(pk,cafd_pk,dg_pk,address,start,end,mask) VALUES
+                   (1,1,1,'3070',0,0,'11111111b'), (2,2,1,'3070',0,0,'11111111b');
+                 INSERT INTO val(func_pk,hex) VALUES (1,'03');",
+            )
+            .unwrap();
+        }
+        let f = root.join("names").join("versioned").join("db.tsv");
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        let field = format!("{CID}\t3070\t0\t0\t11111111b");
+        fs::write(
+            &f,
+            format!(
+                "{field}\t03\tOption\tsource\t062, 063_000_000\n\
+                 {field}\t\tField\tsource\t062\n\
+                 {field}\t\t\tonly a comment\t061-\n\
+                 {CID}\t3071\t\t\t\t\tGroup\tsource\t062_000_001\n"
+            ),
+        )
+        .unwrap();
+
+        let mut lines = Vec::new();
+        let res = check_repo(root, Some(&db_path), |l| lines.push(l.to_string())).unwrap();
+        assert!(res.errors.is_empty(), "{:?}", res.errors);
+        let rel = |n: usize| format!("{}:{n}", relpath(root, &f));
+        let i = lines
+            .iter()
+            .position(|l| l.starts_with("1 names files (0 names, 5 version-scoped)"))
+            .unwrap_or_else(|| panic!("{lines:?}"));
+        assert_eq!(
+            lines[i + 1..],
+            [
+                format!("not found: {}: 'Option': field or value not found in CAFD {CID} 062_000_002", rel(1)),
+                format!("not found: {}: 'Group': field or value not found in CAFD {CID} 062_000_001", rel(4)),
+                format!("not checked: {}: 'Option': no version of CAFD {CID} in your DB for 063_000_000", rel(1)),
+                "0/0 unscoped names match your DB (defs.sqlite)".to_string(),
+                "Version-scoped checks: 2 missing field/value matches, 1 ranges with no local version".to_string(),
+            ]
+        );
+    }
+
+    /// A comment-only row says nothing about the name, so it can't conflict with one.
+    #[test]
+    fn test_versioned_comment_only_rows_do_not_conflict() {
+        let name = [CID, "3070", "0", "0", "00000001b", "", "A", "src", "062-"];
+        let comment = [CID, "3070", "0", "0", "00000001b", "", "", "a comment", "062-"];
+        assert!(check_rows("names/versioned/a.tsv", &[&name, &comment]).is_empty());
+        assert!(check_rows("names/versioned/b.tsv", &[&comment, &name]).is_empty());
     }
 }

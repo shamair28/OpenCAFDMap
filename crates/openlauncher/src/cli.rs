@@ -142,9 +142,9 @@ pub enum Command {
     /// Validate community names, contributed XMLs, and untrimmed packs
     #[command(alias = "check_names")]
     CheckNames {
-        /// Optional definition SQLite DB to verify names against
-        #[arg(long)]
-        db: Option<PathBuf>,
+        /// Also check rows against a definition SQLite DB (default: the configured series' DB)
+        #[arg(long, value_name = "DB", num_args = 0..=1)]
+        db: Option<Option<PathBuf>>,
     },
 
     /// Inspect, verify, or bump definitions.json
@@ -1222,6 +1222,11 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
         }
 
         Command::CheckNames { db } => {
+            let db = match db {
+                Some(Some(path)) => Some(path),
+                Some(None) => Some(Paths::load(&root)?.db),
+                None => None,
+            };
             let res = check_names::check_repo(&root, db.as_deref(), |line| println!("{line}"))?;
             Ok(if res.errors.is_empty() { 0 } else { 1 })
         }
@@ -1469,6 +1474,20 @@ mod tests {
             cli2.command,
             Some(Command::RuntimeDefs { ref files, .. }) if files.len() == 1
         ));
+    }
+
+    #[test]
+    fn parse_check_names_db_path_is_optional() {
+        let db = |more: &[&str]| {
+            let args = ["OpenLauncher", "check-names"].iter().chain(more);
+            match Cli::try_parse_from(args).unwrap().command {
+                Some(Command::CheckNames { db }) => db,
+                other => panic!("unexpected: {other:?}"),
+            }
+        };
+        assert_eq!(db(&[]), None);
+        assert_eq!(db(&["--db"]), Some(None));
+        assert_eq!(db(&["--db", "x.sqlite"]), Some(Some(PathBuf::from("x.sqlite"))));
     }
 
     #[test]
