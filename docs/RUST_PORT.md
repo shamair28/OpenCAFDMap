@@ -6,7 +6,7 @@ This branch hosts the native Rust rewrite of OpenLauncher (replacing the Python 
 
 - `crates/ocm-core` — Pure-Rust core library (no GUI dependencies): config, version ranges, chassis/target lookup, XPath 1.0 coding-rule parser + Quine-McCluskey minimizer, bundled SQLite definition DB build/relabel/export, untrimmed packing/realign/vet/compat, contribution checker, E-Sys launcher + standalone Nashorn 15.7 manager, BimmerCode iOS `.cod` & Android `.dat` byte-exact editor, and definitions/launcher updater.
 - `crates/openlauncher` — Unified native Windows executable (`OpenLauncher.exe`):
-  - No arguments → OpenLauncher `eframe`/`egui` dark-theme GUI (`Home`, `Settings`, `Activity`, and the interactive **OpenLauncher Updater** window with **Stable**, **Pre-Release**, and **Source (`rust-test`)** tabs).
+  - No arguments → OpenLauncher `eframe`/`egui` dark-theme GUI (`Home`, `Settings`, `Activity`, and the interactive **OpenLauncher Updater** window with **Stable**, **Pre-Release**, and **Source (git)** tabs).
   - `backup-editor` → BimmerCode Backup Editor 3-pane `eframe`/`egui` GUI.
   - `runtime-defs <cafd.xml.gz>... | --all | --prepare` → On-demand definition builder invoked by `esys/agent.js` and `esys/tools.js`.
   - Full CLI subcommands: `pipeline`, `esys`, `build-defdb`, `export-defs`, `cheat-import`, `check-names`, `defs-manifest`, `updater`, `untrimmed`, `bc-tool`, `cod-import`, `defdb`.
@@ -41,8 +41,22 @@ All JVM-side Nashorn scripts (`esys/*.js`) remain JavaScript. OpenLauncher passe
 
 ## Branch & Updater Notes
 
-- Release: push a `v4.x.y-beta.N` tag on `rust-test`. `.github/workflows/release.yml` (this branch's own copy) tests, builds and publishes a pre-release. v2 and v3 installs never offer it. v4 can't replace itself yet: `OpenLauncher-Setup.bat` only installs v2 and v3.
-- While under development on `rust-test`, the updater in `crates/ocm-core/src/updater.rs` is temporarily decoupled from `main` and `v3-testing` and linked solely to `rust-test` for source-checkout syncs, while the **OpenLauncher Updater** window lets you browse and download **Stable** or **Pre-Release** GitHub Releases directly.
+- **Release:** set the version in `Cargo.toml` (`[workspace.package]`), then push the tag `v4.x.y-beta.N`. `.github/workflows/release.yml` tests, builds and publishes a pre-release. It runs from the commit the tag is on, so the branch doesn't matter. `build_release.py` refuses a release that installed launchers couldn't update to: tag and program version differ, or a new top-level file or folder isn't in `PROGRAM_ENTRIES` (`updater.rs`).
+- **No branch name is in the updater** (`crates/ocm-core/src/updater.rs`), so installs keep working when branches are merged, renamed or deleted:
+  - definitions come from the repository's default branch (`HEAD`);
+  - launcher updates are found by release tag, for the major version the program was built as;
+  - a git clone follows the branch it is on, and the default branch once that one is gone from GitHub.
+- **In-app update** (`crates/ocm-core/src/self_update.rs`): described at the top of the file. To try it without publishing anything, build with `--features openlauncher/test-update-server` and point `OCM_TEST_UPDATE_SERVER` at a local web server that has the files under `/github.com/...`, `/api.github.com/...` and so on. Release builds don't have this switch.
+- Definitions changes go to the default branch first. A file that only the v4 branch has under `names\`, `definitions\` or `data\` is gone from an install after its next definitions update.
+
+### When v4 becomes the main version
+Installed v4 launchers and v4 clones need nothing. This does:
+1. **Keep the branch name `main`** and the folders `names\`, `definitions\`, `data\` and `definitions.json` in it: v2 and v3 installs read them from there by name.
+2. **`OpenLauncher-Setup.bat` must be on GitHub's *latest* release:** v2 and v3 download it from there to update themselves. A stable v4 release becomes *latest*, so attach the script to it, or publish v4 with `--latest=false`. `release.yml` only accepts v4 previews until this is settled.
+3. **Teach `OpenLauncher-Setup.bat` about v4** before a v4 release is *latest*: run by hand, it installs the latest release and stops if that has no `openlauncher.py`.
+4. v3 git clones on `main` would get the Rust source with their next update. Move them to a `v3` branch first, as was done for `v2`.
+5. The bot that bumps `definitions.json` after each merge (`definitions-version.yml`) must keep running, or name updates stop for every version. This branch's copy already uses `OpenLauncher.exe` instead of v3's Python scripts: run it once by hand (*Run workflow*) after the merge.
+6. Let `rust-test` go whenever you like.
 
 ## Regression status
 

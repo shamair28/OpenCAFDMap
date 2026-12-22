@@ -11,6 +11,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -57,6 +58,18 @@ def third_party():
     return "\n".join(out) + "\n", len(listing), missing
 
 
+def check_updatable(version, names):
+    """An installed OpenLauncher refuses to update to a release that breaks these rules, so don't build one."""
+    said = subprocess.run([EXE, "--version"], capture_output=True, check=True, timeout=60).stdout.decode().split()
+    if version != "dev" and said[-1] != version:
+        sys.exit(f"OpenLauncher.exe is version {said[-1]}, not {version}: set it in Cargo.toml and build again")
+    with open(os.path.join(ROOT, "crates", "ocm-core", "src", "updater.rs"), encoding="utf-8") as f:
+        listed = re.search(r"const PROGRAM_ENTRIES: &\[&str\] = &\[(.*?)\];", f.read(), re.S).group(1)
+    unknown = {n.split("/")[0].lower() for n in names} - set(re.findall(r'"([^"]+)"', listed))
+    if unknown:
+        sys.exit(f"add to PROGRAM_ENTRIES in updater.rs, or the next update won't replace it: {', '.join(sorted(unknown))}")
+
+
 def main():
     version = (sys.argv[1] if len(sys.argv) > 1 else "dev").lstrip("v")
     if not os.path.isfile(EXE):
@@ -66,6 +79,7 @@ def main():
     licences, n, missing = third_party()
     os.makedirs(DIST, exist_ok=True)
     out = os.path.join(DIST, "OpenCAFDMap.zip")
+    check_updatable(version, [*files, "OpenLauncher.exe", "VERSION", "THIRD-PARTY-LICENSES.txt"])
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.write(EXE, "OpenLauncher.exe")
         for f in sorted(files):

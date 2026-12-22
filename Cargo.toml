@@ -5,6 +5,10 @@ members = [
     "crates/openlauncher",
 ]
 
+# The release tag must match (installer/build_release.py checks). Its major version is the one installs follow.
+[workspace.package]
+version = "4.0.0-beta.1"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

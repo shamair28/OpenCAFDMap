@@ -20,6 +20,7 @@ use ocm_core::defdb::{
 };
 use ocm_core::esys;
 use ocm_core::manifest;
+use ocm_core::self_update;
 use ocm_core::untrimmed;
 use ocm_core::updater;
 
@@ -29,6 +30,7 @@ use ocm_core::updater;
 #[derive(Debug, Parser)]
 #[command(
     name = "OpenLauncher",
+    version,
     about = "Open CAFD Map - native launcher, definition builder, and BimmerCode tools"
 )]
 pub struct Cli {
@@ -158,11 +160,17 @@ pub enum Command {
         check: bool,
     },
 
-    /// Check for or install shared definitions updates from GitHub
+    /// Check for or install updates from GitHub: shared definitions, or with --launcher OpenLauncher itself
     Updater {
-        /// Download and install the latest definitions, then refresh local definitions
+        /// Download and install the update (definitions: then refresh local definitions)
         #[arg(long)]
         update: bool,
+        /// Look for a new OpenLauncher version instead of new definitions
+        #[arg(long)]
+        launcher: bool,
+        /// Install this release instead of the newest one, e.g. v4.0.0-beta.1
+        #[arg(long, value_name = "TAG", requires = "launcher", requires = "update")]
+        tag: Option<String>,
     },
 
     /// Maintainer tools for untrimmed CAFD name packages
@@ -1273,7 +1281,36 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
             }
         }
 
-        Command::Updater { update } => {
+        Command::Updater { update, launcher: true, tag } => {
+            let paths = Paths::load(&root)?;
+            let git = updater::is_git_clone(&root);
+            if git && tag.is_some() {
+                bail!("this is a git clone: check that tag out in git instead");
+            }
+            if git && update {
+                if updater::git_update(&root, false, |line| println!("{line}"))?
+                    == (updater::GitUpdate::Updated { rebuild: true })
+                {
+                    println!("The program itself changed: run build.ps1 to build it");
+                }
+            } else if git {
+                let s = updater::git_state(&root)?;
+                println!("{} @ {}, origin/{} @ {}: {} new commit(s)", s.branch, s.head, s.target, s.latest, s.behind);
+            } else if let (true, Some(tag)) = (update, &tag) {
+                self_update::install(&paths, tag, false, |line| println!("{line}"))?;
+            } else {
+                let (cur, new, avail) = updater::launcher_check(&root)?;
+                let new = new.unwrap_or_else(|| "?".to_string());
+                let status = if avail { "update available" } else { "up to date" };
+                println!("installed {}, newest {new}: {status}", cur.as_deref().unwrap_or("?"));
+                if update && avail {
+                    self_update::install(&paths, &format!("v{new}"), false, |line| println!("{line}"))?;
+                }
+            }
+            Ok(0)
+        }
+
+        Command::Updater { update, .. } => {
             let paths = Paths::load(&root)?;
             if update {
                 if updater::update_definitions(&paths, |line| println!("{line}"))?.is_some() {

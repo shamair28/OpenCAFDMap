@@ -1,5 +1,6 @@
 # After every merge to main that changes shared definitions, bump definitions.json (version + file
-# hashes). OpenLauncher's "Check for updates" compares against this file.
+# hashes). OpenLauncher's "Check for updates" compares against this file, in every version.
+# This is the copy for v4: it only runs once this branch is merged into main, where v3's copy (Python) runs until then.
 name: definitions version
 on:
   workflow_dispatch:
@@ -10,20 +11,22 @@ permissions:
   contents: write
 jobs:
   bump:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python ocm/check_names.py
-      - run: python ocm/defs_manifest.py --bump
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked
+      - run: target/release/OpenLauncher.exe check-names
+      - run: target/release/OpenLauncher.exe defs-manifest --bump
       - name: commit definitions.json
         run: |
           if ! git diff --quiet -- definitions.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add definitions.json
-            git commit -m "definitions $(python -c 'import json;print(json.load(open("definitions.json"))["version"])')"
+            git commit -m "definitions $(jq -r .version definitions.json)"
             git push
           fi

@@ -1375,6 +1375,11 @@ pub fn run_script(
 
 /// Check whether an E-Sys window (`javaw.exe` with window title containing `"E-Sys"`) is running.
 pub fn is_esys_running() -> bool {
+    // Test builds only (see updater.rs): try an update while an E-Sys that has nothing to do with it is open
+    #[cfg(feature = "test-update-server")]
+    if env::var_os("OCM_TEST_IGNORE_ESYS").is_some() {
+        return false;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

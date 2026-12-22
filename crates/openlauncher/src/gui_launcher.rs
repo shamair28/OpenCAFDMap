@@ -22,6 +22,7 @@ use egui::{
 use ocm_core::config::{self, Config, Paths};
 use ocm_core::defdb::{pipeline, runtime_defs};
 use ocm_core::esys;
+use ocm_core::self_update;
 use ocm_core::targets::{self, TargetTables};
 use ocm_core::updater;
 
@@ -128,11 +129,7 @@ enum BgMsg {
     },
     DefsUpdated(std::result::Result<String, String>),
     LauncherCheck(LauncherStatus),
-    GitUpdateFinished(std::result::Result<bool, String>),
-    PreviewLookup {
-        result: std::result::Result<Option<String>, String>,
-        is_back_to_stable: bool,
-    },
+    LauncherUpdateFinished { updated: bool },
     EsysLaunchReady,
     RefreshStatus,
     ShowError(String, String),
@@ -149,13 +146,9 @@ enum ConfirmAction {
     FullBuild,
     UpdateDefsWithLocalChanges,
     ForceGitUpdate,
-    SwitchGitBranch {
-        target: String,
-    },
     InstallRelease {
         title: String,
-        version: Option<String>,
-        changed: Vec<String>,
+        tag: String,
     },
 }
 
@@ -228,6 +221,11 @@ impl SettingsForm {
 
 /// Launch the native OpenLauncher GUI window.
 pub fn run_launcher() -> Result<()> {
+    // Before anything is read from the install: an update that was cut off may have left it incomplete
+    let recovered = match std::env::current_exe().ok().as_deref().and_then(Path::parent) {
+        Some(dir) => self_update::recover(dir).unwrap_or_else(|e| Some(format!("ERROR: {e:#}"))),
+        None => None,
+    };
     let root = config::default_root();
     let cfg = config::load(&root).unwrap_or_default();
     let tr = Translator::new(&cfg.ui_language);
@@ -262,7 +260,11 @@ pub fn run_launcher() -> Result<()> {
             cc.egui_ctx.set_theme(egui::Theme::Dark);
             cc.egui_ctx
                 .send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
-            Ok(Box::new(LauncherApp::new(cc, root, cfg)))
+            let mut app = LauncherApp::new(cc, root, cfg);
+            if let Some(line) = recovered {
+                app.write_log(line);
+            }
+            Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow::anyhow!("eframe error: {e}"))
@@ -289,6 +291,7 @@ struct LauncherApp {
     rx: Receiver<BgMsg>,
 
     started_at: Instant,
+    reported_started: bool,
     did_defs_check: bool,
     did_launcher_check: bool,
     did_auto_refresh: bool,
@@ -332,7 +335,7 @@ struct LauncherApp {
     // Modal overlay
     modal: Option<Modal>,
 
-    // Dedicated Updater window (Stable / Pre-Release / Source rust-test)
+    // Dedicated Updater window (Stable / Pre-Release / Source)
     updater_open: bool,
     updater_channel: updater::ReleaseChannel,
     updater_loading: bool,
@@ -386,7 +389,7 @@ impl LauncherApp {
         let (tx, rx) = mpsc::channel();
 
         let default_updater_channel = if is_git_clone {
-            updater::ReleaseChannel::SourceRustTest
+            updater::ReleaseChannel::Source
         } else if is_preview {
             updater::ReleaseChannel::PreRelease
         } else {
@@ -410,6 +413,7 @@ impl LauncherApp {
             tx,
             rx,
             started_at: Instant::now(),
+            reported_started: false,
             did_defs_check: false,
             did_launcher_check: false,
             did_auto_refresh: false,
@@ -843,82 +847,14 @@ impl LauncherApp {
                         }
                     },
                 },
-                BgMsg::GitUpdateFinished(res) => {
+                BgMsg::LauncherUpdateFinished { updated } => {
                     self.busy = false;
-                    match res {
-                        Ok(_) => {
-                            self.launcher_state = LauncherState::Current;
-                        }
-                        Err(_) => {
-                            self.launcher_state = LauncherState::Check;
-                        }
-                    }
-                    self.refresh_status();
-                }
-                BgMsg::PreviewLookup {
-                    result,
-                    is_back_to_stable,
-                } => {
-                    self.launcher_state = if self.launcher_blocker.is_some() {
-                        LauncherState::Blocked
+                    self.launcher_state = if updated {
+                        LauncherState::Current
                     } else {
                         LauncherState::Check
                     };
-                    let title = if is_back_to_stable {
-                        "Back to stable"
-                    } else {
-                        "Try the preview"
-                    };
-                    match result {
-                        Err(e) => {
-                            let prefix = if is_back_to_stable {
-                                "Looking for the stable release"
-                            } else {
-                                "Looking for the preview"
-                            };
-                            self.write_log(format!("{prefix}: {e}"));
-                        }
-                        Ok(None) => {
-                            let body = if is_back_to_stable {
-                                "No stable release was found. Check again later."
-                            } else {
-                                "There's no preview newer than this version right now. Check again later."
-                            };
-                            self.modal = Some(Modal::Info {
-                                title: self.t(title),
-                                body: body.to_string(),
-                            });
-                        }
-                        Ok(Some(ver)) => {
-                            if !is_back_to_stable {
-                                if let Some(cur) = updater::launcher_installed(&self.root) {
-                                    if updater::vtuple(&ver) <= updater::vtuple(&cur) {
-                                        self.modal = Some(Modal::Info {
-                                            title: self.t(title),
-                                            body: "There's no preview newer than this version right now. Check again later.".to_string(),
-                                        });
-                                        continue;
-                                    }
-                                }
-                            }
-                            let what = if is_back_to_stable {
-                                format!("OpenLauncher v{ver}")
-                            } else {
-                                format!("the OpenLauncher v{ver} preview")
-                            };
-                            let question = if is_back_to_stable {
-                                "Go back to stable now?"
-                            } else {
-                                "Install the preview now?"
-                            };
-                            let extra = if is_back_to_stable {
-                                ""
-                            } else {
-                                "\n\nTo come back: Updates > Back to stable (installs the newest stable release)."
-                            };
-                            self.prompt_install_release(title, &what, question, Some(ver), extra);
-                        }
-                    }
+                    self.refresh_status();
                 }
                 BgMsg::ShowError(title, body) => {
                     self.modal = Some(Modal::Error { title, body });
@@ -1113,7 +1049,7 @@ impl LauncherApp {
         let ctx = ctx.clone();
         thread::spawn(move || {
             if is_git {
-                let result = updater::git_state(&root, true, None).map_err(|e| e.to_string());
+                let result = updater::git_state(&root).map_err(|e| e.to_string());
                 send_bg(
                     &tx,
                     &ctx,
@@ -1163,33 +1099,21 @@ impl LauncherApp {
             return;
         }
         if updater::is_git_clone(&self.root) {
-            self.start_git_update(ctx, false, None);
+            self.start_git_update(ctx, false);
             return;
         }
-        let new = self.launcher_new.clone();
-        if new.as_deref().is_some_and(|v| !updater::setup_can_install(v)) {
-            // setup can't install v4 yet: show the release and its download instead
-            self.updater_channel = if new.as_deref().is_some_and(|v| v.contains('-')) {
-                updater::ReleaseChannel::PreRelease
-            } else {
-                updater::ReleaseChannel::Stable
-            };
-            self.updater_selected_tag = new.map(|v| format!("v{v}"));
-            self.open_updater_window(ctx);
+        let Some(new) = self.launcher_new.clone() else {
+            self.check_launcher(ctx, false);
             return;
-        }
-        let what = match &new {
-            Some(v) => format!("OpenLauncher v{v}"),
-            None => "the latest release".to_string(),
         };
-        self.prompt_install_release("Update launcher", &what, "Update now?", new, "");
+        self.prompt_install_release("Update launcher", &format!("v{new}"));
     }
 
     fn force_launcher_update(&mut self) {
         if !self.launcher_update_allowed("Force update") {
             return;
         }
-        let target = updater::git_target(&self.root);
+        let target = self.git_state.as_ref().map_or("<its branch>", |g| g.target.as_str());
         let body = format!(
             "This moves the git clone in\n{}\nto origin/{target}, even if you changed files or made commits. \
              Nothing is lost:\n\n\
@@ -1254,7 +1178,7 @@ impl LauncherApp {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            let res = updater::download_and_extract_release(&release, &target_dir, &root, |line| {
+            let res = updater::download_and_extract_release(&release.tag_name, &target_dir, &root, |line| {
                 send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
             });
             match res {
@@ -1275,115 +1199,22 @@ impl LauncherApp {
         });
     }
 
-    #[allow(dead_code)]
-    fn try_preview(&mut self, ctx: &egui::Context) {
-        let title = "Try the preview";
-        if !self.launcher_update_allowed(title) {
-            return;
-        }
-        let back = "\n\nTo come back: Updates > Back to stable (installs the newest stable release).";
-        if updater::is_git_clone(&self.root) {
-            let body = format!(
-                "This switches the git clone in\n{}\nto the {} branch (v3 preview) and restarts OpenLauncher. \
-                 Uncommitted changes are saved to a git stash and local commits to a backup branch first. \
-                 Your workspace and config.json are not touched.{back}\n\nSwitch now?",
-                self.root.display(),
-                updater::PREVIEW_BRANCH
-            );
-            self.modal = Some(Modal::Confirm {
-                title: self.t(title),
-                body,
-                confirm_label: "Switch now".to_string(),
-                cancel_label: "Cancel".to_string(),
-                action: ConfirmAction::SwitchGitBranch {
-                    target: updater::PREVIEW_BRANCH.to_string(),
-                },
-            });
-            return;
-        }
-        self.launcher_state = LauncherState::Busy;
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        thread::spawn(move || {
-            let result = updater::fetch_releases()
-                .map(|rels| updater::preview_latest_for(updater::CHANNEL, &rels))
-                .map_err(|e| e.to_string());
-            send_bg(
-                &tx,
-                &ctx,
-                BgMsg::PreviewLookup {
-                    result,
-                    is_back_to_stable: false,
-                },
-            );
-        });
-    }
-
-    #[allow(dead_code)]
-    fn back_to_stable(&mut self, ctx: &egui::Context) {
-        let title = "Back to stable";
-        if !self.launcher_update_allowed(title) {
-            return;
-        }
-        if updater::is_git_clone(&self.root) {
-            let body = format!(
-                "This switches the git clone in\n{}\nback to the {} branch (stable launcher) and restarts \
-                 OpenLauncher. Uncommitted changes are saved to a git stash and local commits to a backup \
-                 branch first. Your workspace and config.json are not touched.\n\nSwitch now?",
-                self.root.display(),
-                updater::GIT_BRANCH
-            );
-            self.modal = Some(Modal::Confirm {
-                title: self.t(title),
-                body: self.t(&body),
-                confirm_label: "Switch now".to_string(),
-                cancel_label: "Cancel".to_string(),
-                action: ConfirmAction::SwitchGitBranch {
-                    target: updater::GIT_BRANCH.to_string(),
-                },
-            });
-            return;
-        }
-        self.launcher_state = LauncherState::Busy;
-        let tx = self.tx.clone();
-        let ctx = ctx.clone();
-        thread::spawn(move || {
-            let result = updater::fetch_releases()
-                .map(|rels| updater::stable_target_for(updater::CHANNEL, &rels))
-                .map_err(|e| e.to_string());
-            send_bg(
-                &tx,
-                &ctx,
-                BgMsg::PreviewLookup {
-                    result,
-                    is_back_to_stable: true,
-                },
-            );
-        });
-    }
-
-    fn prompt_install_release(
-        &mut self,
-        title: &str,
-        what: &str,
-        question: &str,
-        version: Option<String>,
-        extra: &str,
-    ) {
+    fn prompt_install_release(&mut self, title: &str, tag: &str) {
         let changed = updater::local_changes(&self.root).unwrap_or_default();
-        let note = if !changed.is_empty() {
+        let note = if changed.is_empty() {
+            String::new()
+        } else {
             format!(
-                "\n\nYou changed or added {} file(s) in names/definitions/data (e.g. {}); \
-                 setup replaces those folders, so they are backed up to workspace\\backups first.",
+                "\n\nYou changed or added {} file(s) in names/definitions/data (e.g. {}). If the new version brings newer \
+                 definitions, those files are backed up to workspace\\backups and replaced.",
                 changed.len(),
                 changed[0]
             )
-        } else {
-            String::new()
         };
         let body = format!(
-            "OpenLauncher closes and {what} is installed into\n{}\n\
-             Your workspace and settings are kept. OpenLauncher starts again when it's done.{extra}{note}\n\n{question}",
+            "OpenLauncher {tag} is downloaded, checked and installed into\n{}\n\
+             OpenLauncher then restarts. Your workspace and settings are kept, and if the new version doesn't start, \
+             the one you have now is put back.{note}\n\nInstall it now?",
             self.root.display()
         );
         self.modal = Some(Modal::Confirm {
@@ -1391,106 +1222,60 @@ impl LauncherApp {
             body,
             confirm_label: self.t(title),
             cancel_label: "Cancel".to_string(),
-            action: ConfirmAction::InstallRelease {
-                title: self.t(title),
-                version,
-                changed,
-            },
+            action: ConfirmAction::InstallRelease { title: self.t(title), tag: tag.to_string() },
         });
     }
 
-    fn start_install_release(
-        &mut self,
-        ctx: &egui::Context,
-        title: String,
-        version: Option<String>,
-        changed: Vec<String>,
-    ) {
+    fn start_install_release(&mut self, ctx: &egui::Context, title: String, tag: String) {
         self.busy = true;
         self.launcher_state = LauncherState::Busy;
+        self.updater_status = Some(format!("Installing OpenLauncher {tag} ..."));
         let paths = self.paths.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            if !changed.is_empty() {
-                match updater::backup_local_changes(
-                    &paths.root,
-                    &paths.workspace,
-                    &changed,
-                    "launcher-update",
-                    None,
-                ) {
-                    Ok(bdir) => send_bg(
-                        &tx,
-                        &ctx,
-                        BgMsg::Log(format!(
-                            "Backed up {} edited file(s) to {}",
-                            changed.len(),
-                            bdir.display()
-                        )),
-                    ),
-                    Err(e) => {
-                        send_bg(&tx, &ctx, BgMsg::ShowError(title, e.to_string()));
-                        send_bg(&tx, &ctx, BgMsg::Done);
-                        return;
-                    }
-                }
-            }
-            match updater::launcher_update(&paths, version.as_deref(), |line| {
-                send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
-            }) {
-                Ok(()) => {
-                    thread::sleep(Duration::from_millis(300));
-                    send_bg(&tx, &ctx, BgMsg::ExitForUpdate);
-                }
+            let log = |line: &str| send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
+            match self_update::install(&paths, &tag, true, log) {
+                Ok(()) => send_bg(&tx, &ctx, BgMsg::ExitForUpdate),
                 Err(e) => {
-                    send_bg(&tx, &ctx, BgMsg::ShowError(title, e.to_string()));
-                    send_bg(&tx, &ctx, BgMsg::Done);
+                    log(&format!("LAUNCHER UPDATE FAILED: {e:#}"));
+                    send_bg(&tx, &ctx, BgMsg::ShowError(title, format!("{e:#}")));
+                    send_bg(&tx, &ctx, BgMsg::LauncherUpdateFinished { updated: false });
                 }
             }
         });
     }
 
-    fn start_git_update(&mut self, ctx: &egui::Context, force: bool, target: Option<String>) {
+    fn start_git_update(&mut self, ctx: &egui::Context, force: bool) {
         self.busy = true;
         self.launcher_state = LauncherState::Busy;
         let root = self.root.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            let res = updater::git_update(&root, force, target.as_deref(), |line| {
-                send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
-            });
-            match res {
-                Ok(true) => {
-                    send_bg(
-                        &tx,
-                        &ctx,
-                        BgMsg::Log("Restarting OpenLauncher on the updated code...".to_string()),
-                    );
+            let log = |line: &str| send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
+            match updater::git_update(&root, force, log) {
+                Ok(updater::GitUpdate::Updated { rebuild: true }) => {
+                    let body = "The source code is up to date now, but this OpenLauncher.exe is still the old build. \
+                                Close OpenLauncher and run build.ps1 to build the new one.";
+                    log(body);
+                    send_bg(&tx, &ctx, BgMsg::ShowInfo("Update launcher".to_string(), body.to_string()));
+                    send_bg(&tx, &ctx, BgMsg::LauncherUpdateFinished { updated: true });
+                }
+                Ok(updater::GitUpdate::Updated { rebuild: false }) => {
+                    log("Restarting OpenLauncher on the updated files...");
                     thread::sleep(Duration::from_millis(200));
                     send_bg(&tx, &ctx, BgMsg::RestartSelf);
                 }
-                Ok(false) => {
-                    send_bg(&tx, &ctx, BgMsg::GitUpdateFinished(Ok(false)));
+                Ok(updater::GitUpdate::UpToDate) => {
+                    send_bg(&tx, &ctx, BgMsg::LauncherUpdateFinished { updated: true });
                 }
                 Err(e) => {
-                    send_bg(
-                        &tx,
-                        &ctx,
-                        BgMsg::Log(format!("LAUNCHER UPDATE FAILED: {e}")),
-                    );
+                    log(&format!("LAUNCHER UPDATE FAILED: {e}"));
                     if !force {
-                        send_bg(
-                            &tx,
-                            &ctx,
-                            BgMsg::Log(
-                                "If the clone has local edits or commits, Force update saves them and updates anyway."
-                                    .to_string(),
-                            ),
-                        );
+                        log("If the clone has local edits or commits, Force update saves them and updates anyway.");
                     }
-                    send_bg(&tx, &ctx, BgMsg::GitUpdateFinished(Err(e.to_string())));
+                    send_bg(&tx, &ctx, BgMsg::LauncherUpdateFinished { updated: false });
                 }
             }
         });
@@ -2589,7 +2374,7 @@ impl LauncherApp {
                         ui.add_space(8.0);
                         let updater_btn_lbl = "Open Updater...";
                         let updater_note =
-                            "Choose Stable, Pre-Release, or Source checkout (rust-test)";
+                            "Every release with its notes, and updates for a git clone";
                         let updater_btn_w = 136.0_f32;
                         let note_w = inner_w - updater_btn_w - 14.0;
                         if note_w >= 130.0 {
@@ -3591,7 +3376,7 @@ impl LauncherApp {
                 let channels = [
                     (updater::ReleaseChannel::Stable, "Stable"),
                     (updater::ReleaseChannel::PreRelease, "Pre-Release"),
-                    (updater::ReleaseChannel::SourceRustTest, "Source (rust-test)"),
+                    (updater::ReleaseChannel::Source, "Source (git)"),
                 ];
                 for (ch, label) in channels {
                     let selected = self.updater_channel == ch;
@@ -3602,7 +3387,7 @@ impl LauncherApp {
                     };
                     if ui.add(btn).clicked() {
                         self.updater_channel = ch;
-                        if ch != updater::ReleaseChannel::SourceRustTest
+                        if ch != updater::ReleaseChannel::Source
                             && self.updater_releases.is_empty()
                             && !self.updater_loading
                         {
@@ -3620,7 +3405,7 @@ impl LauncherApp {
                         )
                         .clicked()
                     {
-                        if self.updater_channel == updater::ReleaseChannel::SourceRustTest {
+                        if self.updater_channel == updater::ReleaseChannel::Source {
                             do_refresh_git = true;
                         } else {
                             do_refresh_releases = true;
@@ -3814,9 +3599,9 @@ impl LauncherApp {
                             ui.add_space(10.0);
 
                             // Action buttons for the selected release
-                            let setup_ok = updater::setup_can_install(&sel.tag_name);
+                            let is_exe_version = self_update::can_install(&sel.tag_name);
                             let can_in_place =
-                                !self.is_git_clone && self.launcher_blocker.is_none() && setup_ok;
+                                !self.is_git_clone && self.launcher_blocker.is_none() && is_exe_version;
                             ui.horizontal_wrapped(|ui| {
                                 if can_in_place {
                                     let lbl = format!("Install {} (in place)", sel.tag_name);
@@ -3866,9 +3651,9 @@ impl LauncherApp {
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(if self.is_git_clone {
-                                            "Running from a git source checkout — downloads extract into a folder you choose without touching .git. Use the Source (rust-test) tab to update this checkout."
-                                        } else if !setup_ok {
-                                            "v4 can't replace itself yet: download it to a new folder and copy your workspace folder and config.json there, or close OpenLauncher and extract the zip from GitHub over this folder."
+                                            "Running from a git source checkout — downloads extract into a folder you choose without touching .git. Use the Source (git) tab to update this checkout."
+                                        } else if !is_exe_version {
+                                            "This is an older OpenLauncher that runs on Python. It can't replace this one, but works next to it: pick a new folder, then start it there with OpenLauncher.bat."
                                         } else {
                                             "This install can't be updated in place; downloads extract into a folder you choose."
                                         })
@@ -3881,13 +3666,13 @@ impl LauncherApp {
                         }
                     }
                 }
-                updater::ReleaseChannel::SourceRustTest => {
+                updater::ReleaseChannel::Source => {
                     theme::card_frame()
                         .inner_margin(Margin::same(16))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.label(
-                                RichText::new("Source checkout (rust-test)")
+                                RichText::new("Git clone")
                                     .color(theme::TEXT)
                                     .strong()
                                     .size(14.5),
@@ -3895,11 +3680,9 @@ impl LauncherApp {
                             ui.add_space(6.0);
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(format!(
-                                        "Temporarily decoupled from main and v3-testing: source updates track github.com/{} branch '{}' solely.",
-                                        updater::UPDATE_REPO,
-                                        updater::GIT_BRANCH
-                                    ))
+                                    RichText::new(
+                                        "A git clone follows the branch it is on. When that branch is gone from GitHub, it follows the default branch.",
+                                    )
                                     .color(theme::MUTED)
                                     .size(12.5),
                                 )
@@ -3950,7 +3733,7 @@ impl LauncherApp {
                                         } else {
                                             ui.label(
                                                 RichText::new(
-                                                    "Click Check origin/rust-test to inspect remote commits.",
+                                                    "Click Check for new commits to compare it with GitHub.",
                                                 )
                                                 .color(theme::MUTED)
                                                 .size(12.0),
@@ -3964,7 +3747,7 @@ impl LauncherApp {
                                     if ui
                                         .add_enabled(
                                             git_enabled,
-                                            theme::secondary_button("Check origin/rust-test")
+                                            theme::secondary_button("Check for new commits")
                                                 .min_size(Vec2::new(150.0, 32.0)),
                                         )
                                         .clicked()
@@ -3974,7 +3757,7 @@ impl LauncherApp {
                                     if ui
                                         .add_enabled(
                                             git_enabled,
-                                            theme::accent_button("Pull rust-test (ff-only)")
+                                            theme::accent_button("Pull (ff-only)")
                                                 .min_size(Vec2::new(165.0, 32.0)),
                                         )
                                         .clicked()
@@ -3984,7 +3767,7 @@ impl LauncherApp {
                                     if ui
                                         .add_enabled(
                                             git_enabled,
-                                            theme::secondary_button("Force sync to origin/rust-test")
+                                            theme::secondary_button("Force update")
                                                 .min_size(Vec2::new(180.0, 32.0)),
                                         )
                                         .clicked()
@@ -3997,7 +3780,7 @@ impl LauncherApp {
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(
-                                            "Force sync stashes uncommitted files and saves local commits to an openlauncher-backup-<time> branch before resetting to origin/rust-test. Rebuild with cargo build --release after pulling Rust changes.",
+                                            "Force update stashes uncommitted files and saves local commits to an openlauncher-backup-<time> branch before moving to GitHub's newest commit. When the program itself changed, run build.ps1 afterwards.",
                                         )
                                         .color(theme::FAINT)
                                         .size(11.5),
@@ -4008,10 +3791,9 @@ impl LauncherApp {
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(format!(
-                                            "This install folder ({}) is not a git clone. To work from source on rust-test, clone github.com/{} on branch '{}', or pick a Stable / Pre-Release build above.",
+                                            "This install folder ({}) is not a git clone. To work from source, clone github.com/{}, or pick a Stable / Pre-Release build above.",
                                             self.root.display(),
-                                            updater::UPDATE_REPO,
-                                            updater::GIT_BRANCH
+                                            updater::UPDATE_REPO
                                         ))
                                         .color(theme::MUTED)
                                         .size(12.5),
@@ -4020,14 +3802,10 @@ impl LauncherApp {
                                 );
                                 ui.add_space(8.0);
                                 if ui
-                                    .add(theme::secondary_button("Open rust-test on GitHub"))
+                                    .add(theme::secondary_button("Open on GitHub"))
                                     .clicked()
                                 {
-                                    open_url = Some(format!(
-                                        "https://github.com/{}/tree/{}",
-                                        updater::UPDATE_REPO,
-                                        updater::GIT_BRANCH
-                                    ));
+                                    open_url = Some(format!("https://github.com/{}", updater::UPDATE_REPO));
                                 }
                             }
                         });
@@ -4051,16 +3829,16 @@ impl LauncherApp {
             self.check_launcher(ctx, false);
         }
         if do_git_pull {
-            self.start_git_update(ctx, false, Some(updater::GIT_BRANCH.to_string()));
+            self.start_git_update(ctx, false);
         }
         if do_git_force {
             self.force_launcher_update();
         }
         if let Some(rel) = install_in_place {
-            let ver = rel.tag_name.trim_start_matches('v').to_string();
-            let what = format!("OpenLauncher {}", rel.tag_name);
             let title = format!("Install {}", rel.tag_name);
-            self.prompt_install_release(&title, &what, "Install now?", Some(ver), "");
+            if self.launcher_update_allowed(&title) {
+                self.prompt_install_release(&title, &rel.tag_name);
+            }
         }
         if let Some((rel, dir)) = download_to_dir {
             self.start_download_release_to_dir(ctx, rel, dir);
@@ -4124,7 +3902,7 @@ impl LauncherApp {
                 ui.add(egui::Label::new(RichText::new(body).color(theme::TEXT).size(13.0)).wrap());
                 ui.add_space(16.0);
 
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| match &modal {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| match &modal {
                     Modal::Info { .. } | Modal::Warning { .. } | Modal::Error { .. } => {
                         if ui
                             .add(theme::accent_button("OK").min_size(Vec2::new(88.0, 30.0)))
@@ -4171,15 +3949,8 @@ impl LauncherApp {
                 ConfirmAction::StartEsysAnyway => self.launch_esys_now(ctx),
                 ConfirmAction::FullBuild => self.start_step(ctx, "build"),
                 ConfirmAction::UpdateDefsWithLocalChanges => self.start_update_defs(ctx),
-                ConfirmAction::ForceGitUpdate => self.start_git_update(ctx, true, None),
-                ConfirmAction::SwitchGitBranch { target } => {
-                    self.start_git_update(ctx, true, Some(target));
-                }
-                ConfirmAction::InstallRelease {
-                    title,
-                    version,
-                    changed,
-                } => self.start_install_release(ctx, title, version, changed),
+                ConfirmAction::ForceGitUpdate => self.start_git_update(ctx, true),
+                ConfirmAction::InstallRelease { title, tag } => self.start_install_release(ctx, title, tag),
             }
         }
     }
@@ -4187,6 +3958,10 @@ impl LauncherApp {
 
 impl eframe::App for LauncherApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !self.reported_started {
+            self.reported_started = true;
+            self_update::report_started(&self.root);
+        }
         self.drain_messages(ctx);
         self.tick_startup_timers(ctx);
 

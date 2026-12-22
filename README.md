@@ -89,7 +89,7 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 2. Extract it into a **new folder**, not over a v3 install, so you can go back any time.
 3. Start **`OpenLauncher.exe`**. It isn't signed, so Windows may warn about it: choose *More info* → *Run anyway* if you trust it.
 
-**Updating:** close OpenLauncher and E-Sys, then extract the newer zip over the folder. Your `workspace\` and `config.json` aren't in the zip, so they stay.
+**Updating:** OpenLauncher tells you when there's a new version and installs it itself: see [Launcher updates](#launcher-updates).
 **Using your v3 settings:** copy `config.json` from your v3 folder. v4 builds its own `workspace\`.
 **Uninstall:** delete the folder.
 
@@ -124,11 +124,19 @@ New names and definition files are merged into the repo all the time; you don't 
 
 Your workspace (DB, settings, `my_names.tsv`) is never touched.
 
-**Launcher updates** (new v4 pre-releases) are checked when OpenLauncher opens too. v4 can't replace itself yet: **Update launcher** shows the new version, and you extract its zip over your folder (see [Install](#install)).
+### Launcher updates
+New OpenLauncher versions are checked when it opens too. Close E-Sys and press **Update launcher**:
 
-**Git clones** follow `origin/rust-test` instead of releases:
-- **Update launcher** runs `git pull --ff-only`, then restarts OpenLauncher.
-- **Force update** also works when a plain pull can't run (local edits or commits). It first saves everything, then moves the branch to `origin/rust-test`:
+1. The new version is downloaded, checked against its published checksum, and started once to see that it runs on your PC. Up to here nothing has changed.
+2. The program files are swapped, and OpenLauncher restarts. If the new version doesn't start, the one you had is put back. That also happens if the PC loses power halfway.
+
+Only OpenLauncher's own files are replaced: `workspace\`, `config.json` and anything else you keep in the folder stay. Definitions you edited are backed up to `workspace\backups\`, and definitions newer than the ones in the new version are kept.
+
+A preview (`v4.0.0-beta.1`) follows newer previews and then the stable v4. **Open Updater...** lists every release, to go back to an older v4 or to download a v3 into its own folder. Command line: `OpenLauncher.exe updater --launcher [--update] [--tag v4.0.0-beta.1]`.
+
+**Git clones** follow the branch they are on instead of releases (when that branch is gone from GitHub: the default branch):
+- **Update launcher** runs `git pull --ff-only`, then restarts OpenLauncher. If the program itself changed, it asks you to run `build.ps1` instead.
+- **Force update** also works when a plain pull can't run (local edits or commits). It first saves everything, then moves to GitHub's newest commit:
   - uncommitted changes go to a git stash (`git stash list`);
   - local commits get a branch named `openlauncher-backup-<time>`.
 

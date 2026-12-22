@@ -1,9 +1,12 @@
-//! Definitions updater, launcher release-channel updater, and git-clone updater.
+//! Where updates come from: shared definitions, OpenLauncher releases, and git clones.
 //!
-//! Direct port of `ocm/updater.py`.
+//! The repository is fixed in code on purpose, so nothing in `config.json` can redirect updates to an untrusted one.
+//! No branch name is: branches get merged and deleted while installs live on.
+//! - Definitions come from the repository's default branch, whatever it is called.
+//! - Releases are found by their tag. An install follows its own major version, which comes from the build.
+//! - A git clone follows the branch it is on; if GitHub no longer has it, the default branch.
 //!
-//! The update source (`UPDATE_REPO`, `UPDATE_BRANCH`, `CHANNEL`, `PREVIEW_BRANCH`) is hardcoded
-//! on purpose so nothing in `config.json` can redirect updates to an untrusted repository.
+//! Replacing the running install with a release is in [`crate::self_update`].
 
 use std::collections::HashSet;
 use std::env;
@@ -11,7 +14,7 @@ use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -29,18 +32,25 @@ use crate::manifest::{self, Manifest};
 /// Repository that all definitions and launcher updates come from (fixed in code).
 pub const UPDATE_REPO: &str = "shamair28/OpenCAFDMap";
 
-/// Branch that `definitions.json` and shared definitions come from.
-/// Temporarily decoupled from `main` and linked solely to `rust-test` during the Rust port.
-pub const UPDATE_BRANCH: &str = "rust-test";
+/// What GitHub calls the newest commit of the default branch.
+const DEFAULT_BRANCH: &str = "HEAD";
 
-/// Release major channel followed by automatic background checks.
-pub const CHANNEL: u32 = 4;
+/// Major version whose releases this build follows: its own.
+pub const CHANNEL: u32 = parse_major(env!("CARGO_PKG_VERSION_MAJOR"));
 
-/// Newest major version `OpenLauncher-Setup.bat` can install (it only knows the Python versions).
-pub const SETUP_CHANNEL: u32 = 3;
+const fn parse_major(digits: &str) -> u32 {
+    let digits = digits.as_bytes();
+    let (mut i, mut n) = (0, 0);
+    while i < digits.len() {
+        n = n * 10 + (digits[i] - b'0') as u32;
+        i += 1;
+    }
+    n
+}
 
 /// Everything OpenLauncher releases (v2 - v4) put in the install folder, lower-case. Replacing an install removes
-/// these and nothing else: the folder can hold the user's own files too.
+/// these and nothing else: the folder can hold the user's own files too. `installer/build_release.py` refuses to
+/// release a file or folder that isn't listed here.
 const PROGRAM_ENTRIES: &[&str] = &[
     "__pycache__",
     "assets",
@@ -65,30 +75,19 @@ const PROGRAM_ENTRIES: &[&str] = &[
     "version",
 ];
 
-/// Git branch for source checkout updates (temporarily linked solely to `rust-test`).
-pub const PREVIEW_BRANCH: &str = "rust-test";
+/// Is `name` (at the top of the install folder) a file or folder that comes with OpenLauncher?
+pub(crate) fn is_program_entry(name: &str) -> bool {
+    PROGRAM_ENTRIES.contains(&name.to_ascii_lowercase().as_str())
+}
 
-/// Legacy preview branch aliases (empty while decoupled solely to `rust-test`).
-pub const LEGACY_PREVIEW_BRANCHES: &[&str] = &[];
-
-/// Default git branch for source checkout updates (temporarily linked solely to `rust-test`).
-pub const GIT_BRANCH: &str = "rust-test";
-
-/// The only git branch(es) OpenLauncher follows or switches to while on the Rust port.
-pub const GIT_BRANCHES: &[&str] = &[GIT_BRANCH];
+/// A file that only a source tree of this launcher has.
+const LAUNCHER_SOURCE: &str = "crates/openlauncher/Cargo.toml";
 
 /// Maximum accepted definitions zip archive size (300 MiB).
 pub const MAX_ZIP: usize = 300 * 1024 * 1024;
 
 /// HTTP User-Agent sent to GitHub.
 pub const USER_AGENT: &str = "OpenCAFDMap-updater";
-
-/// Setup script URL downloaded from the latest release.
-pub const SETUP_URL: &str =
-    "https://github.com/shamair28/OpenCAFDMap/releases/latest/download/OpenLauncher-Setup.bat";
-
-/// Windows `CREATE_NEW_CONSOLE` flag used only when spawning `OpenLauncher-Setup.bat`.
-pub const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
 /// One dot-separated component of a pre-release version suffix.
 ///
@@ -169,12 +168,29 @@ pub fn is_valid_tag(tag: &str) -> bool {
     re.is_match(tag)
 }
 
-/// HTTP GET helper with User-Agent, timeout, and hard byte limit.
-pub(crate) fn http_get(url: &str, limit: usize, timeout_secs: u64) -> Result<Vec<u8>> {
+/// Test builds only (`--features test-update-server`): every download goes to `OCM_TEST_UPDATE_SERVER` instead, e.g.
+/// `https://github.com/x` to `http://127.0.0.1:8000/github.com/x`. Release builds don't have this.
+#[cfg(feature = "test-update-server")]
+fn address(url: &str) -> String {
+    match env::var("OCM_TEST_UPDATE_SERVER") {
+        Ok(server) => url.replacen("https:/", &server, 1),
+        Err(_) => url.to_string(),
+    }
+}
+
+#[cfg(not(feature = "test-update-server"))]
+fn address(url: &str) -> &str {
+    url
+}
+
+/// HTTP GET with a hard size limit. Gives up when nothing arrives for `stall_secs`; a slow download may take longer.
+pub(crate) fn http_get(url: &str, limit: usize, stall_secs: u64) -> Result<Vec<u8>> {
     let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(timeout_secs))
+        .timeout_connect(Duration::from_secs(30))
+        .timeout_read(Duration::from_secs(stall_secs))
+        .timeout_write(Duration::from_secs(30))
         .build();
-    let resp = match agent.get(url).set("User-Agent", USER_AGENT).call() {
+    let resp = match agent.get(&address(url)).set("User-Agent", USER_AGENT).call() {
         Ok(r) => r,
         Err(ureq::Error::Status(code, _)) => bail!("{url}: HTTP {code}"),
         Err(ureq::Error::Transport(e)) => bail!("can't reach GitHub ({e})"),
@@ -216,13 +232,15 @@ pub fn installed_manifest(root: &Path) -> Manifest {
     manifest::load(&root.join("definitions.json"))
 }
 
-/// Download and parse the published `definitions.json` from `UPDATE_REPO`/`UPDATE_BRANCH`.
-pub fn fetch_latest_manifest() -> Result<Manifest> {
-    let url = format!(
-        "https://raw.githubusercontent.com/{UPDATE_REPO}/{UPDATE_BRANCH}/definitions.json"
-    );
-    let raw = http_get(&url, 20 * 1024 * 1024, 30)?;
-    parse_manifest_bytes(&raw)
+/// The published `definitions.json`: from the default branch, or for a git clone from the branch it follows.
+pub fn fetch_latest_manifest(root: &Path) -> Result<Manifest> {
+    if updates_with_git(root) {
+        let s = git_state(root)?;
+        let raw = git_cmd(root, &["show", &format!("origin/{}:definitions.json", s.target)])?;
+        return parse_manifest_bytes(&raw.stdout);
+    }
+    let url = format!("https://raw.githubusercontent.com/{UPDATE_REPO}/{DEFAULT_BRANCH}/definitions.json");
+    parse_manifest_bytes(&http_get(&url, 20 * 1024 * 1024, 30)?)
 }
 
 fn parse_manifest_bytes(raw: &[u8]) -> Result<Manifest> {
@@ -244,7 +262,7 @@ fn parse_manifest_bytes(raw: &[u8]) -> Result<Manifest> {
 /// Returns `(installed_version, available_version, update_available)`.
 pub fn check_definitions(root: &Path) -> Result<(String, String, bool)> {
     let cur = installed_manifest(root);
-    let new = fetch_latest_manifest()?;
+    let new = fetch_latest_manifest(root)?;
     let avail = vtuple(&new.version) > vtuple(&cur.version);
     Ok((cur.version, new.version, avail))
 }
@@ -477,11 +495,10 @@ pub fn update_definitions(paths: &Paths, mut out: impl FnMut(&str)) -> Result<Op
         out(&format!("Definitions {cur_v} are up to date."));
         return Ok(None);
     }
-    if is_git_clone(&paths.root) && which_git().is_some() {
-        out(&format!(
-            "This install is a git clone: git pull --ff-only origin {GIT_BRANCH}"
-        ));
-        let output = git_cmd(&paths.root, &["pull", "--ff-only", "origin", GIT_BRANCH])?;
+    if updates_with_git(&paths.root) {
+        let target = git_target(&paths.root)?;
+        out(&format!("This install is a git clone: git pull --ff-only origin {target}"));
+        let output = git_cmd(&paths.root, &["pull", "--ff-only", "origin", &target])?;
         let combined = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -494,11 +511,9 @@ pub fn update_definitions(paths: &Paths, mut out: impl FnMut(&str)) -> Result<Op
         return Ok(Some(installed_manifest(&paths.root).version));
     }
 
-    out(&format!(
-        "Downloading definitions {new_v} from github.com/{UPDATE_REPO} ({UPDATE_BRANCH}) ..."
-    ));
-    let url = format!("https://codeload.github.com/{UPDATE_REPO}/zip/refs/heads/{UPDATE_BRANCH}");
-    let zdata = http_get(&url, MAX_ZIP, 120)?;
+    out(&format!("Downloading definitions {new_v} from github.com/{UPDATE_REPO} ..."));
+    let url = format!("https://codeload.github.com/{UPDATE_REPO}/zip/{DEFAULT_BRANCH}");
+    let zdata = http_get(&url, MAX_ZIP, 60)?;
     let ver = apply_definitions_zip(paths, &zdata, &cur_v, out)?;
     Ok(Some(ver))
 }
@@ -508,6 +523,11 @@ pub fn update_definitions(paths: &Paths, mut out: impl FnMut(&str)) -> Result<Op
 /// Return `true` if `root` is a git clone (contains a `.git` directory).
 pub fn is_git_clone(root: &Path) -> bool {
     root.join(".git").is_dir()
+}
+
+/// Is this a git clone that git can update?
+fn updates_with_git(root: &Path) -> bool {
+    is_git_clone(root) && which_git().is_some()
 }
 
 /// Return the installed release version from `<root>/VERSION`, or `None` for a source checkout.
@@ -570,18 +590,24 @@ pub fn launcher_blocker(paths: &Paths) -> Option<String> {
                 .to_string(),
         );
     }
+    if let Ok(exe) = env::current_exe() {
+        let name = exe.file_name().unwrap_or_default().to_string_lossy();
+        if exe.parent().is_some_and(|p| norm_path_case_folded(p) == norm_path_case_folded(&paths.root))
+            && !name.eq_ignore_ascii_case("OpenLauncher.exe")
+        {
+            return Some(format!("this program was renamed to {name}: name it OpenLauncher.exe again first"));
+        }
+    }
     let ws = norm_path_case_folded(&paths.workspace);
     let root = norm_path_case_folded(&paths.root);
-    let root_prefix = if root.ends_with(std::path::MAIN_SEPARATOR) {
-        root.clone()
-    } else {
-        format!("{root}{}", std::path::MAIN_SEPARATOR)
-    };
-    let expected_ws = format!("{root_prefix}workspace");
-    if ws.starts_with(&root_prefix) && ws != expected_ws {
-        return Some(format!(
-            "your workspace ({ws}) is inside the install folder but not named 'workspace'; an update would remove it. Move it (Workspace setting) or rename it to 'workspace' first"
-        ));
+    let inside = ws.strip_prefix(root.trim_end_matches(std::path::MAIN_SEPARATOR));
+    if let Some(inside) = inside.and_then(|r| r.strip_prefix(std::path::MAIN_SEPARATOR)) {
+        let top = inside.split(std::path::MAIN_SEPARATOR).next().unwrap_or("");
+        if is_program_entry(top) || top == crate::self_update::WORK_DIR {
+            return Some(format!(
+                "your workspace ({ws}) is inside OpenLauncher's own '{top}' folder, which an update replaces. Move it (Workspace setting) first"
+            ));
+        }
     }
     None
 }
@@ -591,7 +617,7 @@ pub fn launcher_blocker(paths: &Paths) -> Option<String> {
 pub enum ReleaseChannel {
     Stable,
     PreRelease,
-    SourceRustTest,
+    Source,
 }
 
 /// One downloadable asset attached to a GitHub release.
@@ -729,74 +755,27 @@ pub fn filter_releases_by_channel(rels: &[ReleaseInfo], prerelease: bool) -> Vec
     out
 }
 
-/// Verify (when `expected_sha256` is given) and extract a release `OpenCAFDMap.zip` into `target_dir`.
-///
-/// Refuses to overwrite a git clone (`.git`), rejects path traversal entries, and keeps any existing
-/// `workspace/` folder and `config.json` intact. In a folder that already has OpenLauncher, the old program files
-/// ([`PROGRAM_ENTRIES`]) are removed first; anything else in there is left alone.
-pub fn extract_release_zip_to_dir(
-    zdata: &[u8],
-    expected_sha256: Option<&str>,
-    target_dir: &Path,
-    mut out: impl FnMut(&str),
-) -> Result<()> {
-    if target_dir.join(".git").exists() {
-        bail!(
-            "{} is a git clone - pick a separate folder or update from Source (rust-test) instead.",
-            target_dir.display()
-        );
-    }
-    if let Some(want_raw) = expected_sha256 {
-        let want = want_raw
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let got = manifest::sha256_bytes(zdata);
-        if want.is_empty() || got != want {
-            bail!("Checksum mismatch (expected {want}, got {got}) - nothing was extracted.");
-        }
-        out("Checksum OK");
-    }
-
-    let mut z = ZipArchive::new(Cursor::new(zdata))
-        .context("downloaded release archive is not a valid zip")?;
-
-    // Validate all paths first before touching target_dir
+/// Open a release zip, refusing any path that would end up outside the folder it is extracted to.
+fn open_release_zip(zdata: &[u8]) -> Result<ZipArchive<Cursor<&[u8]>>> {
+    let mut z = ZipArchive::new(Cursor::new(zdata)).context("downloaded release archive is not a valid zip")?;
     for i in 0..z.len() {
         let entry = z.by_index(i)?;
         let raw_name = entry.name();
-        if raw_name.starts_with('/') || raw_name.starts_with('\\') || raw_name.contains(':') {
+        let escapes = Path::new(raw_name)
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_) | Component::RootDir));
+        if escapes || raw_name.starts_with(['/', '\\']) || raw_name.contains(':') {
             bail!("refusing unsafe path in release archive: {raw_name}");
         }
-        for comp in Path::new(raw_name).components() {
-            if matches!(comp, Component::ParentDir | Component::Prefix(_) | Component::RootDir) {
-                bail!("refusing unsafe path in release archive: {raw_name}");
-            }
-        }
     }
+    Ok(z)
+}
 
+/// Extract a release zip into `target_dir`, leaving out `workspace/` and `config.json`: those are the user's.
+/// Returns the number of files.
+pub(crate) fn unzip_release(zdata: &[u8], target_dir: &Path) -> Result<usize> {
+    let mut z = open_release_zip(zdata)?;
     fs::create_dir_all(target_dir)?;
-
-    // Upgrading an existing non-git release install: remove the old program files, never the user's own
-    let is_upgrade = target_dir.join("openlauncher.py").exists()
-        || target_dir.join("OpenLauncher.exe").exists();
-    if is_upgrade {
-        for entry in fs::read_dir(target_dir)? {
-            let entry = entry?;
-            let fname = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if !PROGRAM_ENTRIES.contains(&fname.as_str()) {
-                continue;
-            }
-            let p = entry.path();
-            if p.is_dir() {
-                fs::remove_dir_all(&p)?;
-            } else {
-                fs::remove_file(&p)?;
-            }
-        }
-    }
-
     let mut extracted = 0usize;
     for i in 0..z.len() {
         let mut entry = z.by_index(i)?;
@@ -821,95 +800,81 @@ pub fn extract_release_zip_to_dir(
             extracted += 1;
         }
     }
-    out(&format!(
-        "Extracted {extracted} file(s) to {}",
-        target_dir.display()
-    ));
+    Ok(extracted)
+}
+
+/// Extract a release zip into a folder the user chose.
+///
+/// Refuses a git clone, and keeps any `workspace/` folder and `config.json` already there. In a folder that already has
+/// OpenLauncher, the old program files ([`PROGRAM_ENTRIES`]) are removed first; anything else in there is left alone.
+pub fn extract_release_zip_to_dir(zdata: &[u8], target_dir: &Path, mut out: impl FnMut(&str)) -> Result<()> {
+    refuse_git_clone(target_dir)?;
+    open_release_zip(zdata)?; // before anything is removed
+    let is_upgrade = target_dir.join("openlauncher.py").exists() || target_dir.join("OpenLauncher.exe").exists();
+    if is_upgrade {
+        for entry in fs::read_dir(target_dir)? {
+            let entry = entry?;
+            if !is_program_entry(&entry.file_name().to_string_lossy()) {
+                continue;
+            }
+            let p = entry.path();
+            if p.is_dir() {
+                fs::remove_dir_all(&p)?;
+            } else {
+                fs::remove_file(&p)?;
+            }
+        }
+    }
+    let extracted = unzip_release(zdata, target_dir)?;
+    out(&format!("Extracted {extracted} file(s) to {}", target_dir.display()));
     Ok(())
 }
 
-/// Can `OpenLauncher-Setup.bat` install this release?
-pub fn setup_can_install(tag: &str) -> bool {
-    vtuple(tag)
-        .core
-        .first()
-        .is_some_and(|major| *major <= u64::from(SETUP_CHANNEL))
+fn refuse_git_clone(dir: &Path) -> Result<()> {
+    if dir.join(".git").exists() {
+        bail!("{} is a git clone - pick a separate folder, or update the clone with git.", dir.display());
+    }
+    Ok(())
 }
 
-/// Download a chosen GitHub release's `OpenCAFDMap.zip` (+ `.sha256` verification when available)
-/// and extract it cleanly into `target_dir`, which can't be the folder this OpenLauncher runs from
-/// (`running_root`): its files are in use, so replacing them would stop halfway.
+/// Compare a download with the contents of its `.sha256` file.
+fn verify_sha256(data: &[u8], sha256_file: &str) -> Result<()> {
+    let want = sha256_file.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+    let got = manifest::sha256_bytes(data);
+    if got != want {
+        bail!("the download is damaged (checksum {got}, expected {want}) - nothing was changed");
+    }
+    Ok(())
+}
+
+/// Download the `OpenCAFDMap.zip` of a release and check it against the checksum published with it.
+pub(crate) fn download_release(tag: &str, mut out: impl FnMut(&str)) -> Result<Vec<u8>> {
+    if !is_valid_tag(tag) {
+        bail!("not a release tag: {tag}");
+    }
+    let url = format!("https://github.com/{UPDATE_REPO}/releases/download/{tag}/OpenCAFDMap.zip");
+    let sha = http_get(&format!("{url}.sha256"), 16 * 1024, 30)?;
+    out(&format!("Downloading OpenLauncher {tag} from github.com/{UPDATE_REPO} ..."));
+    let zdata = http_get(&url, MAX_ZIP, 60)?;
+    verify_sha256(&zdata, &String::from_utf8_lossy(&sha))?;
+    out(&format!("Checksum OK ({:.1} MB)", zdata.len() as f64 / (1024.0 * 1024.0)));
+    Ok(zdata)
+}
+
+/// Download a release and extract it into `target_dir`, which can't be the folder this OpenLauncher runs from
+/// (`running_root`): its files are in use, so [`crate::self_update`] has to do that.
 pub fn download_and_extract_release(
-    release: &ReleaseInfo,
+    tag: &str,
     target_dir: &Path,
     running_root: &Path,
     mut out: impl FnMut(&str),
 ) -> Result<()> {
-    if !is_valid_tag(&release.tag_name) {
-        bail!("not a release tag: {}", release.tag_name);
-    }
     if norm_path_case_folded(target_dir) == norm_path_case_folded(running_root) {
-        bail!(
-            "{} is the folder this OpenLauncher runs from - pick another one, or close OpenLauncher and extract the zip over it.",
-            target_dir.display()
-        );
+        bail!("{} is the folder this OpenLauncher runs from - pick another one.", target_dir.display());
     }
-    if target_dir.join(".git").exists() {
-        bail!(
-            "{} is a git clone - pick a separate folder or use Source (rust-test) instead.",
-            target_dir.display()
-        );
-    }
-
-    let zip_url = release
-        .find_asset("OpenCAFDMap.zip")
-        .map(|a| a.download_url.clone())
-        .unwrap_or_else(|| {
-            format!(
-                "https://github.com/{UPDATE_REPO}/releases/download/{}/OpenCAFDMap.zip",
-                release.tag_name
-            )
-        });
-    let sha_url = release
-        .find_asset("OpenCAFDMap.zip.sha256")
-        .map(|a| a.download_url.clone());
-
-    out(&format!(
-        "Downloading {} from github.com/{UPDATE_REPO} ...",
-        release.tag_name
-    ));
-    let zdata = http_get(&zip_url, MAX_ZIP, 180)?;
-    let sha_text = match sha_url {
-        Some(url) => {
-            out("Verifying SHA-256 checksum ...");
-            let bytes = http_get(&url, 16 * 1024, 30)?;
-            Some(String::from_utf8_lossy(&bytes).into_owned())
-        }
-        None => None,
-    };
-
-    extract_release_zip_to_dir(&zdata, sha_text.as_deref(), target_dir, &mut out)?;
-    out(&format!(
-        "Installed OpenLauncher {} into {}",
-        release.tag_name,
-        target_dir.display()
-    ));
-    Ok(())
-}
-
-/// Install a chosen release in place over an existing non-git OpenLauncher install via `OpenLauncher-Setup.bat`.
-pub fn install_release_in_place(
-    paths: &Paths,
-    release: &ReleaseInfo,
-    out: impl FnMut(&str),
-) -> Result<()> {
-    if !setup_can_install(&release.tag_name) {
-        bail!(
-            "{} can't be installed in place yet: download it to a folder instead",
-            release.tag_name
-        );
-    }
-    launcher_update(paths, Some(&release.tag_name), out)
+    refuse_git_clone(target_dir)?;
+    let zdata = download_release(tag, &mut out)?;
+    extract_release_zip_to_dir(&zdata, target_dir, &mut out)
 }
 
 /// Parse GitHub's `/releases` JSON payload into `Vec<(tag_name, prerelease)>`, skipping drafts
@@ -971,25 +936,11 @@ pub fn preview_latest_for(channel: u32, rels: &[(String, bool)]) -> Option<Strin
     newest(channel, true, rels)
 }
 
-/// What "Back to stable" installs for `channel`: newest `channel` release, or newest `channel - 1`
-/// release while there is no `channel` release yet.
-pub fn stable_target_for(channel: u32, rels: &[(String, bool)]) -> Option<String> {
-    newest(channel, false, rels).or_else(|| newest(channel.saturating_sub(1), false, rels))
-}
-
-/// Return `true` if `root` is running a v3 preview: a pre-release install (`VERSION` contains `-`)
-/// or a git clone checked out on `v3-testing` (or legacy `testing`).
+/// Return `true` if `root` runs a preview: a pre-release version such as `4.0.0-beta.1`.
 pub fn is_preview(root: &Path) -> bool {
-    if is_git_clone(root) {
-        if let Ok(branch) = git_run(root, &["rev-parse", "--abbrev-ref", "HEAD"], false) {
-            return branch == PREVIEW_BRANCH
-                || LEGACY_PREVIEW_BRANCHES.contains(&branch.as_str());
-        }
-        return false;
-    }
     launcher_installed(root)
-        .map(|v| v.contains('-'))
-        .unwrap_or(false)
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string())
+        .contains('-')
 }
 
 /// Pure channel check helper: `(installed, newest_for_this_install, update_available)`.
@@ -1032,140 +983,9 @@ pub fn launcher_check(root: &Path) -> Result<(Option<String>, Option<String>, bo
     Ok(launcher_check_with_rels(root, CHANNEL, &rels))
 }
 
-/// Validate the downloaded `OpenLauncher-Setup.bat` contents before writing/executing it.
-pub fn validate_setup_script(text: &str) -> Result<()> {
-    let repo_marker = format!("'{UPDATE_REPO}'");
-    if !text.trim_start().to_ascii_lowercase().starts_with("@echo off")
-        || !text.contains("#PS-START")
-        || !text.contains(&repo_marker)
-    {
-        bail!(
-            "the downloaded setup script doesn't look like OpenLauncher-Setup.bat; nothing was changed"
-        );
-    }
-    if !text.contains("OCM_SETUP_TAG") {
-        bail!("the current setup script can't install a chosen release; nothing was changed");
-    }
-    Ok(())
-}
-
-/// Resolve and validate the exact release tag and environment for `launcher_update`.
-pub(crate) fn prepare_launcher_update_env(
-    paths: &Paths,
-    version: Option<&str>,
-    rels_fallback: impl FnOnce() -> Result<Vec<(String, bool)>>,
-    setup_data: &[u8],
-) -> Result<(String, PathBuf, PathBuf, Vec<(String, String)>)> {
-    let ver = match version {
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => {
-            let rels = rels_fallback()?;
-            launcher_latest_for(SETUP_CHANNEL, &rels).ok_or_else(|| {
-                anyhow!("there's no OpenLauncher v{SETUP_CHANNEL} release to install yet")
-            })?
-        }
-    };
-    let tag = format!("v{}", ver.trim_start_matches('v'));
-    if !is_valid_tag(&tag) {
-        bail!("not a release tag: {tag}");
-    }
-    if !setup_can_install(&tag) {
-        bail!("OpenLauncher-Setup.bat can't install {tag}");
-    }
-    let text = String::from_utf8_lossy(setup_data);
-    validate_setup_script(&text)?;
-
-    let tmp_base = env::var_os("TEMP")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| paths.root.clone());
-    let tmp = tmp_base.join("OpenLauncher-update");
-    let bat = tmp.join("OpenLauncher-Setup.bat");
-
-    let mut env_list: Vec<(String, String)> = env::vars()
-        .filter(|(k, _)| {
-            !k.eq_ignore_ascii_case("OCM_SETUP_ZIP")
-                && !k.eq_ignore_ascii_case("OCM_SETUP_NO_LAUNCH")
-                && !k.eq_ignore_ascii_case("OCM_SETUP_TAG")
-                && !k.eq_ignore_ascii_case("OCM_SETUP_DIR")
-                && !k.eq_ignore_ascii_case("OCM_SETUP_QUIET")
-                && !k.eq_ignore_ascii_case("OCM_SETUP_NO_SHORTCUTS")
-        })
-        .collect();
-    env_list.push((
-        "OCM_SETUP_DIR".to_string(),
-        paths.root.to_string_lossy().into_owned(),
-    ));
-    env_list.push(("OCM_SETUP_QUIET".to_string(), "1".to_string()));
-    env_list.push(("OCM_SETUP_NO_SHORTCUTS".to_string(), "1".to_string()));
-    env_list.push(("OCM_SETUP_TAG".to_string(), tag.clone()));
-
-    Ok((tag, tmp, bat, env_list))
-}
-
-/// Download `OpenLauncher-Setup.bat` and launch it in a new console for `paths.root` with exact
-/// `OCM_SETUP_TAG`. The caller should exit immediately afterwards so setup can replace program files.
-pub fn launcher_update(
-    paths: &Paths,
-    version: Option<&str>,
-    mut out: impl FnMut(&str),
-) -> Result<()> {
-    if let Some(why) = launcher_blocker(paths) {
-        bail!("{why}");
-    }
-    // Resolve version before downloading setup so missing/bad versions fail fast.
-    let resolved_ver = match version {
-        Some(v) if !v.is_empty() => v.to_string(),
-        _ => {
-            let rels = fetch_releases()?;
-            launcher_latest_for(SETUP_CHANNEL, &rels).ok_or_else(|| {
-                anyhow!("there's no OpenLauncher v{SETUP_CHANNEL} release to install yet")
-            })?
-        }
-    };
-    let tag_check = format!("v{}", resolved_ver.trim_start_matches('v'));
-    if !is_valid_tag(&tag_check) {
-        bail!("not a release tag: {tag_check}");
-    }
-    let data = http_get(SETUP_URL, 1024 * 1024, 60)?;
-    let (tag, tmp, bat, env_list) =
-        prepare_launcher_update_env(paths, Some(&resolved_ver), || Ok(Vec::new()), &data)?;
-
-    fs::create_dir_all(&tmp)?;
-    fs::write(&bat, &data)?;
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let raw = format!(
-            "/s /c \"ping -n 3 127.0.0.1 >nul & call \"{}\" || pause\"",
-            bat.display()
-        );
-        Command::new("cmd")
-            .raw_arg(raw)
-            .env_clear()
-            .envs(env_list)
-            .current_dir(&tmp)
-            .creation_flags(CREATE_NEW_CONSOLE)
-            .spawn()
-            .context("failed to start OpenLauncher-Setup.bat")?;
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (bat, env_list);
-        bail!("OpenLauncher-Setup.bat can only be run on Windows");
-    }
-
-    out(&format!(
-        "Installing OpenLauncher {tag} in {}; it restarts when setup is done.",
-        paths.root.display()
-    ));
-    Ok(())
-}
-
 // ------------------------------------------------------------------ git clone updates
 
-/// Status of a git clone relative to `origin/<target>`.
+/// Status of a git clone relative to `origin/<target>`, the branch it follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitState {
     pub branch: String,
@@ -1182,6 +1002,7 @@ fn git_cmd(root: &Path, args: &[&str]) -> Result<std::process::Output> {
     cmd.arg("-C")
         .arg(root)
         .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -1217,34 +1038,57 @@ fn git_run(root: &Path, args: &[&str], check: bool) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// Map a checked-out git branch name to the target branch OpenLauncher follows.
-/// Temporarily decoupled from `main` and `v3-testing`: always tracks `rust-test`.
-pub fn resolve_git_target_from_branch(_branch: &str) -> &'static str {
-    GIT_BRANCH
+/// The branches in the output of `git ls-remote --symref origin HEAD refs/heads/*`: `(default branch, all branches)`.
+fn parse_ls_remote(text: &str) -> (Option<String>, Vec<String>) {
+    let mut default = None;
+    let mut heads = Vec::new();
+    for (what, name) in text.lines().filter_map(|l| l.split_once('\t')) {
+        if let (Some(head), "HEAD") = (what.strip_prefix("ref: refs/heads/"), name) {
+            default = Some(head.to_string());
+        } else if let Some(head) = name.strip_prefix("refs/heads/") {
+            heads.push(head.to_string());
+        }
+    }
+    (default, heads)
 }
 
-/// Return the branch this git clone follows (temporarily solely `rust-test`).
-pub fn git_target(root: &Path) -> String {
-    let b = git_run(root, &["rev-parse", "--abbrev-ref", "HEAD"], false).unwrap_or_default();
-    resolve_git_target_from_branch(&b).to_string()
+/// The branch of `origin` this git clone follows: the one its branch tracks, or else the one with the same name. When
+/// GitHub has neither (a testing branch that was merged and deleted), the default branch.
+pub fn git_target(root: &Path) -> Result<String> {
+    let listing = git_run(root, &["ls-remote", "--symref", "origin", "HEAD", "refs/heads/*"], true)?;
+    let (default, heads) = parse_ls_remote(&listing);
+    let branch = git_run(root, &["rev-parse", "--abbrev-ref", "HEAD"], true)?;
+    let setting = |key: &str| git_run(root, &["config", &format!("branch.{branch}.{key}")], false).unwrap_or_default();
+    if setting("remote") == "origin" {
+        if let Some(tracked) = setting("merge").strip_prefix("refs/heads/") {
+            if heads.iter().any(|h| h == tracked) {
+                return Ok(tracked.to_string());
+            }
+        }
+    }
+    if heads.contains(&branch) {
+        return Ok(branch);
+    }
+    default.ok_or_else(|| anyhow!("branch '{branch}' isn't on GitHub: switch to one that is, then retry"))
 }
 
 fn git_fetch_branch(root: &Path, branch: &str) -> Result<()> {
+    // The definitions and launcher checks run at the same time, and two fetches of one branch get in each other's way
+    static FETCHING: Mutex<()> = Mutex::new(());
+    let _one_at_a_time = FETCHING.lock().unwrap_or_else(|e| e.into_inner());
     let refspec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
     git_run(root, &["fetch", "--quiet", "origin", &refspec], true)?;
     Ok(())
 }
 
-/// Inspect the git clone's state relative to `origin/<target>` (fetching first when `fetch` is true).
-pub fn git_state(root: &Path, fetch: bool, target: Option<&str>) -> Result<GitState> {
-    let target = match target {
-        Some(t) if !t.is_empty() => t.to_string(),
-        _ => git_target(root),
-    };
-    if fetch {
-        git_fetch_branch(root, &target)?;
-    }
+/// Fetch the branch this git clone follows and compare the clone with it.
+pub fn git_state(root: &Path) -> Result<GitState> {
+    let target = git_target(root)?;
+    git_fetch_branch(root, &target)?;
     let up = format!("origin/{target}");
+    if git_run(root, &["cat-file", "-e", &format!("{up}:{LAUNCHER_SOURCE}")], true).is_err() {
+        bail!("this clone's branch isn't on GitHub, and {up} has another OpenLauncher version: switch branches in git");
+    }
     let porcelain = git_run(root, &["status", "--porcelain", "--untracked-files=no"], true)?;
     let dirty = porcelain.lines().filter(|l| !l.trim().is_empty()).count();
     let branch = git_run(root, &["rev-parse", "--abbrev-ref", "HEAD"], true)?;
@@ -1263,40 +1107,35 @@ pub fn git_state(root: &Path, fetch: bool, target: Option<&str>) -> Result<GitSt
     })
 }
 
-/// Update a git clone to `origin/<target>`. Returns `Ok(true)` if anything changed.
-pub fn git_update(
-    root: &Path,
-    mut force: bool,
-    target: Option<&str>,
-    mut out: impl FnMut(&str),
-) -> Result<bool> {
-    if let Some(t) = target {
-        if !GIT_BRANCHES.contains(&t) {
-            bail!(
-                "OpenLauncher only follows {}, not {t}",
-                GIT_BRANCHES.join(" or ")
-            );
-        }
-    }
-    let s = git_state(root, true, target)?;
+/// What [`git_update`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitUpdate {
+    UpToDate,
+    /// Moved to newer commits. With `rebuild`, they change the program itself, which has to be built again.
+    Updated { rebuild: bool },
+}
+
+/// Update a git clone to the branch it follows. `force` also works with local edits and commits, and saves them first.
+pub fn git_update(root: &Path, force: bool, mut out: impl FnMut(&str)) -> Result<GitUpdate> {
+    let s = git_state(root)?;
     let t = s.target.clone();
-    if LEGACY_PREVIEW_BRANCHES.contains(&s.branch.as_str()) && t == PREVIEW_BRANCH {
-        force = true;
-    }
+    let before = git_run(root, &["rev-parse", "HEAD"], true)?;
+    let updated = |root: &Path| -> Result<GitUpdate> {
+        let changed = git_run(
+            root,
+            &["diff", "--name-only", &before, "HEAD", "--", "crates", "Cargo.toml", "Cargo.lock", ".cargo"],
+            true,
+        )?;
+        Ok(GitUpdate::Updated { rebuild: !changed.is_empty() })
+    };
     if !force {
-        if s.branch != t {
-            bail!(
-                "the clone is on branch '{}', not {t}: use Force update, or switch branches in git",
-                s.branch
-            );
-        }
         if s.behind == 0 {
             out(&format!("Launcher is up to date ({}).", s.head));
-            return Ok(false);
+            return Ok(GitUpdate::UpToDate);
         }
         let msg = git_run(root, &["pull", "--ff-only", "origin", &t], true)?;
         out(if msg.is_empty() { "git pull done" } else { &msg });
-        return Ok(true);
+        return updated(root);
     }
 
     let stamp = Local::now().format("%Y%m%d-%H%M%S").to_string();
@@ -1351,12 +1190,7 @@ pub fn git_update(
     );
     let new_head = git_run(root, &["rev-parse", "--short", "HEAD"], true)?;
     out(&format!("Launcher moved to {origin_t} ({new_head})"));
-    Ok(true)
-}
-
-/// Switch a git clone safely to `main` or `v3-testing` (saving uncommitted changes and local commits).
-pub fn git_switch(root: &Path, target: &str, out: impl FnMut(&str)) -> Result<bool> {
-    git_update(root, true, Some(target), out)
+    updated(root)
 }
 
 #[cfg(test)]
@@ -1369,13 +1203,6 @@ mod tests {
     use tempfile::TempDir;
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
-
-    fn setup_script_bytes() -> Vec<u8> {
-        format!(
-            "@echo off\r\nrem OCM_SETUP_TAG\r\n#PS-START\r\n$Repo = '{UPDATE_REPO}'\r\n"
-        )
-        .into_bytes()
-    }
 
     fn gh_releases(items: &[(&str, bool, bool)]) -> Value {
         Value::Array(
@@ -1487,7 +1314,7 @@ mod tests {
         );
     }
 
-    /// v4 installs follow v4 previews, never v3 ones; "Back to stable" is v3 until there's a v4 release.
+    /// v4 installs follow v4 previews, never v3 ones, and move on to the stable v4 when it comes.
     #[test]
     fn test_v4_preview_follows_v4() {
         let rels = parse_releases(&gh_releases(&[
@@ -1497,13 +1324,14 @@ mod tests {
         ]))
         .unwrap();
         let cur = || Some("4.0.0-beta.1".to_string());
-        assert_eq!(launcher_check_core(cur(), true, CHANNEL, &rels), (cur(), cur(), false));
-        assert_eq!(stable_target_for(CHANNEL, &rels).as_deref(), Some("3.1.0"));
+        assert_eq!(CHANNEL.to_string(), env!("CARGO_PKG_VERSION_MAJOR"));
+        assert_eq!((parse_major("4"), parse_major("12")), (4, 12));
+        assert_eq!(launcher_check_core(cur(), true, 4, &rels), (cur(), cur(), false));
 
         let mut newer = rels.clone();
         newer.push(("v4.0.0-beta.2".into(), true));
         assert_eq!(
-            launcher_check_core(cur(), true, CHANNEL, &newer),
+            launcher_check_core(cur(), true, 4, &newer),
             (cur(), Some("4.0.0-beta.2".into()), true)
         );
         // v3 installs aren't offered v4
@@ -1511,8 +1339,12 @@ mod tests {
             launcher_check_core(Some("3.1.0".into()), true, 3, &newer).1.as_deref(),
             Some("3.2.0-beta.1")
         );
-        assert!(setup_can_install("v3.1.0-beta.1") && setup_can_install("v2.3.11"));
-        assert!(!setup_can_install("v4.0.0-beta.2"));
+        newer.push(("v4.0.0".into(), false));
+        newer.push(("v5.0.0".into(), false));
+        assert_eq!(
+            launcher_check_core(cur(), true, 4, &newer),
+            (cur(), Some("4.0.0".into()), true)
+        );
     }
 
     #[test]
@@ -1521,18 +1353,6 @@ mod tests {
         assert_eq!(
             launcher_check_core(Some("3.0.0".into()), false, 3, &only_v2),
             (Some("3.0.0".into()), Some("3.0.0".into()), false)
-        );
-    }
-
-    #[test]
-    fn test_back_to_stable_is_v3_or_v2_before_v3() {
-        assert_eq!(
-            stable_target_for(3, &before_v3_rels()).as_deref(),
-            Some("2.3.11")
-        );
-        assert_eq!(
-            stable_target_for(3, &after_v3_rels()).as_deref(),
-            Some("3.0.0")
         );
     }
 
@@ -1555,62 +1375,97 @@ mod tests {
         assert!(parse_releases(&json!({})).is_err());
     }
 
-    // Ported from tests/test_updater_channels.py :: Install
-    #[test]
-    fn test_setup_always_gets_exact_tag_and_refuses_bad_versions() {
-        let tmp = TempDir::new().unwrap();
-        let root = tmp.path();
-        fs::write(root.join("VERSION"), "3.0.0\n").unwrap();
-        let paths = Paths::new(root, Config::default());
-        let setup = setup_script_bytes();
-        let after = after_v3_rels();
-
-        let (tag1, _, _, env1) =
-            prepare_launcher_update_env(&paths, Some("3.0.0"), || Ok(after.clone()), &setup)
-                .unwrap();
-        assert_eq!(tag1, "v3.0.0");
-        assert!(env1.iter().any(|(k, v)| k == "OCM_SETUP_TAG" && v == "v3.0.0"));
-
-        let (tag2, _, _, env2) =
-            prepare_launcher_update_env(&paths, Some("3.1.0-rc.1"), || Ok(after.clone()), &setup)
-                .unwrap();
-        assert_eq!(tag2, "v3.1.0-rc.1");
-        assert!(env2
-            .iter()
-            .any(|(k, v)| k == "OCM_SETUP_TAG" && v == "v3.1.0-rc.1"));
-
-        // Default (None): newest v3 release, never GitHub "latest"
-        let (tag3, _, _, env3) =
-            prepare_launcher_update_env(&paths, None, || Ok(after.clone()), &setup).unwrap();
-        assert_eq!(tag3, "v3.0.0");
-        assert!(env3.iter().any(|(k, v)| k == "OCM_SETUP_TAG" && v == "v3.0.0"));
-
-        // No v3 release refuses
-        let only_v2 = parse_releases(&gh_releases(&[("v2.3.11", false, false)])).unwrap();
-        assert!(prepare_launcher_update_env(&paths, None, || Ok(only_v2), &setup).is_err());
-
-        // Bad version refused
-        assert!(prepare_launcher_update_env(&paths, Some("3.0.0;calc"), || Ok(after.clone()), &setup).is_err());
-        // v4: not something setup can install
-        assert!(prepare_launcher_update_env(&paths, Some("4.0.0-beta.2"), || Ok(after.clone()), &setup).is_err());
-        // 4-part side build refused
-        assert!(prepare_launcher_update_env(&paths, Some("3.0.1.1"), || Ok(after), &setup).is_err());
-
-        // Bad setup script refused
-        assert!(validate_setup_script("echo malicious").is_err());
-        assert!(validate_setup_script("@echo off\n#PS-START\n'shamair28/OpenCAFDMap'").is_err());
+    fn git(dir: &Path, args: &[&str]) -> String {
+        git_run(dir, args, true).unwrap()
     }
 
-    // Git clone branch decoupling (temporarily linked solely to rust-test)
+    fn commit(dir: &Path, file: &str, text: &str) {
+        let path = dir.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+        git(dir, &["add", "-A"]);
+        git(dir, &["commit", "-q", "-m", file]);
+    }
+
+    fn identity(dir: &Path) {
+        for (key, value) in [("user.name", "t"), ("user.email", "t@example.invalid"), ("core.autocrlf", "false")] {
+            git(dir, &["config", key, value]);
+        }
+    }
+
+    /// GitHub as it is today: `main` has the Python launcher, `v4-dev` this one. Returns (folder, GitHub, clone of v4-dev).
+    fn github_and_clone() -> (TempDir, PathBuf, PathBuf) {
+        let tmp = TempDir::new().unwrap();
+        let (hub, clone) = (tmp.path().join("hub"), tmp.path().join("clone"));
+        fs::create_dir_all(&hub).unwrap();
+        git(&hub, &["init", "-q", "-b", "main"]);
+        identity(&hub);
+        commit(&hub, "openlauncher.py", "v3");
+        commit(&hub, "definitions.json", r#"{"version": "2026.12.01.1", "date": "", "files": {}}"#);
+        git(&hub, &["checkout", "-q", "-b", "v4-dev"]);
+        commit(&hub, LAUNCHER_SOURCE, "v4");
+        git(tmp.path(), &["clone", "-q", "-b", "v4-dev", "hub", "clone"]);
+        identity(&clone);
+        (tmp, hub, clone)
+    }
+
     #[test]
-    fn test_git_branch_decoupled_to_rust_test() {
-        assert_eq!(GIT_BRANCH, "rust-test");
-        assert_eq!(UPDATE_BRANCH, "rust-test");
-        assert_eq!(GIT_BRANCHES, &["rust-test"]);
-        assert_eq!(resolve_git_target_from_branch("rust-test"), "rust-test");
-        assert_eq!(resolve_git_target_from_branch("main"), "rust-test");
-        assert_eq!(resolve_git_target_from_branch("v3-testing"), "rust-test");
-        assert_eq!(resolve_git_target_from_branch("testing"), "rust-test");
+    fn git_clone_follows_the_branch_it_is_on() {
+        let (_tmp, hub, clone) = github_and_clone();
+        assert_eq!(git_target(&clone).unwrap(), "v4-dev");
+        assert_eq!(git_update(&clone, false, |_| {}).unwrap(), GitUpdate::UpToDate);
+
+        // New names: nothing to build. New code: OpenLauncher.exe has to be built again
+        commit(&hub, "definitions.json", r#"{"version": "2026.12.02.1", "date": "", "files": {}}"#);
+        assert_eq!(
+            check_definitions(&clone).unwrap(),
+            ("2026.12.01.1".into(), "2026.12.02.1".into(), true)
+        );
+        assert_eq!(git_update(&clone, false, |_| {}).unwrap(), GitUpdate::Updated { rebuild: false });
+        commit(&hub, "crates/openlauncher/src/main.rs", "new");
+        assert_eq!(git_update(&clone, false, |_| {}).unwrap(), GitUpdate::Updated { rebuild: true });
+
+        // A local branch made from it still follows what it tracks
+        git(&clone, &["checkout", "-q", "-b", "my-fix", "--track", "origin/v4-dev"]);
+        assert_eq!(git_target(&clone).unwrap(), "v4-dev");
+        // One that tracks nothing would follow the default branch, but that holds another OpenLauncher version
+        git(&hub, &["checkout", "-q", "main"]); // what HEAD is on is GitHub's default branch
+        git(&clone, &["checkout", "-q", "-b", "local-only", "--no-track"]);
+        let err = git_update(&clone, true, |_| {}).unwrap_err().to_string();
+        assert!(err.contains("another OpenLauncher version"), "{err}");
+        assert_eq!(git(&clone, &["rev-parse", "--abbrev-ref", "HEAD"]), "local-only");
+    }
+
+    /// The day v4 becomes the main version: its branch is merged into the default branch and deleted.
+    #[test]
+    fn git_clone_moves_on_when_its_branch_was_merged() {
+        let (_tmp, hub, clone) = github_and_clone();
+        commit(&clone, "my_notes.txt", "local commit");
+        fs::write(clone.join("openlauncher.py"), "local edit").unwrap();
+        git(&hub, &["checkout", "-q", "main"]);
+        git(&hub, &["merge", "-q", "--no-ff", "-m", "v4 is the main version", "v4-dev"]);
+        git(&hub, &["branch", "-q", "-D", "v4-dev"]);
+        git(&hub, &["branch", "-q", "-m", "main", "trunk"]); // whatever it is called
+        commit(&hub, "after.txt", "new");
+
+        let s = git_state(&clone).unwrap();
+        assert_eq!((s.branch.as_str(), s.target.as_str(), s.ahead, s.dirty), ("v4-dev", "trunk", 1, 1));
+        // The local commit is in the way of a plain pull; Force update saves it
+        assert!(git_update(&clone, false, |_| {}).is_err());
+        let mut said = Vec::new();
+        git_update(&clone, true, |l| said.push(l.to_string())).unwrap();
+        assert_eq!(git(&clone, &["rev-parse", "--abbrev-ref", "HEAD"]), "trunk");
+        assert!(clone.join("after.txt").exists());
+        assert!(git(&clone, &["branch", "--list", "openlauncher-backup-*"]).contains("openlauncher-backup-"));
+        assert!(git(&clone, &["stash", "list"]).contains("force update"));
+        assert_eq!(git_target(&clone).unwrap(), "trunk");
+    }
+
+    #[test]
+    fn ls_remote_names_the_default_branch() {
+        let text = "ref: refs/heads/main\tHEAD\nabc\tHEAD\nabc\trefs/heads/main\ndef\trefs/heads/feature/x\n";
+        assert_eq!(parse_ls_remote(text), (Some("main".into()), vec!["main".into(), "feature/x".into()]));
+        assert_eq!(parse_ls_remote(""), (None, vec![]));
     }
 
     #[test]
@@ -1675,7 +1530,7 @@ mod tests {
     }
 
     #[test]
-    fn extract_release_zip_verifies_sha256_and_preserves_workspace() {
+    fn extract_release_zip_preserves_workspace() {
         let mut buf = Cursor::new(Vec::new());
         {
             let mut zw = ZipWriter::new(&mut buf);
@@ -1689,7 +1544,11 @@ mod tests {
             zw.finish().unwrap();
         }
         let zdata = buf.into_inner();
-        let good_sha = format!("{}  OpenCAFDMap.zip\n", manifest::sha256_bytes(&zdata));
+        let sha = manifest::sha256_bytes(&zdata);
+        verify_sha256(&zdata, &format!("{sha}  OpenCAFDMap.zip\n")).unwrap();
+        verify_sha256(&zdata, &sha.to_uppercase()).unwrap();
+        assert!(verify_sha256(&zdata, "deadbeef  OpenCAFDMap.zip").is_err());
+        assert!(verify_sha256(&zdata, "").is_err());
 
         let tmp = TempDir::new().unwrap();
         let dst = tmp.path().join("install");
@@ -1698,12 +1557,12 @@ mod tests {
         fs::write(dst.join("config.json"), b"{\"mine\":true}").unwrap();
         fs::write(dst.join("openlauncher.py"), b"old").unwrap();
 
-        // Bad checksum fails without touching destination
-        assert!(extract_release_zip_to_dir(&zdata, Some("deadbeef"), &dst, |_| {}).is_err());
+        // Not a zip: nothing is touched
+        assert!(extract_release_zip_to_dir(b"<html>", &dst, |_| {}).is_err());
         assert!(dst.join("openlauncher.py").exists());
 
-        // Good checksum upgrades program files while preserving workspace and config.json
-        extract_release_zip_to_dir(&zdata, Some(&good_sha), &dst, |_| {}).unwrap();
+        // Upgrades program files while preserving workspace and config.json
+        extract_release_zip_to_dir(&zdata, &dst, |_| {}).unwrap();
         assert!(dst.join("OpenLauncher.exe").exists());
         assert!(!dst.join("openlauncher.py").exists());
         assert_eq!(fs::read(dst.join("workspace/keep.txt")).unwrap(), b"keep");
@@ -1715,30 +1574,21 @@ mod tests {
         fs::write(dst.join("notes.txt"), b"mine").unwrap();
         fs::create_dir_all(dst.join("Names")).unwrap();
         fs::write(dst.join("Names/old.tsv"), b"old").unwrap();
-        extract_release_zip_to_dir(&zdata, Some(&good_sha), &dst, |_| {}).unwrap();
+        extract_release_zip_to_dir(&zdata, &dst, |_| {}).unwrap();
         assert_eq!(fs::read(dst.join("Photos/car.jpg")).unwrap(), b"jpg");
         assert_eq!(fs::read(dst.join("notes.txt")).unwrap(), b"mine");
         assert!(!dst.join("Names").exists());
 
         // Refuses the folder this OpenLauncher runs from, before downloading anything
-        let release = ReleaseInfo {
-            tag_name: "v4.0.0-beta.2".into(),
-            name: String::new(),
-            prerelease: true,
-            published_at: String::new(),
-            html_url: String::new(),
-            body: String::new(),
-            assets: Vec::new(),
-        };
         let same = PathBuf::from(dst.to_string_lossy().to_uppercase());
-        let err = download_and_extract_release(&release, &same, &dst, |_| {}).unwrap_err();
+        let err = download_and_extract_release("v4.0.0-beta.2", &same, &dst, |_| {}).unwrap_err();
         assert!(err.to_string().contains("runs from"), "{err}");
         assert!(dst.join("OpenLauncher.exe").exists());
 
         // Refuses a git clone directory
         let git_dir = tmp.path().join("clone");
         fs::create_dir_all(git_dir.join(".git")).unwrap();
-        assert!(extract_release_zip_to_dir(&zdata, Some(&good_sha), &git_dir, |_| {}).is_err());
+        assert!(extract_release_zip_to_dir(&zdata, &git_dir, |_| {}).is_err());
     }
 
     #[test]
@@ -1777,12 +1627,13 @@ mod tests {
         fs::write(root.join("VERSION"), "3.0.0\n").unwrap();
         assert!(launcher_blocker(&paths).is_none());
 
-        // Workspace inside install folder not named "workspace" -> blocked
-        let mut cfg = Config::default();
-        cfg.workspace = root.join("my_ws").to_string_lossy().into_owned();
-        let paths_bad = Paths::new(root, cfg);
-        let msg = launcher_blocker(&paths_bad).unwrap();
-        assert!(msg.contains("not named 'workspace'"));
+        // A workspace inside one of the folders an update replaces -> blocked; anywhere else is fine
+        for (workspace, ok) in [("my_ws", true), ("workspace", true), ("Data/ws", false), ("names", false)] {
+            let mut cfg = Config::default();
+            cfg.workspace = root.join(workspace).to_string_lossy().into_owned();
+            let why = launcher_blocker(&Paths::new(root, cfg));
+            assert_eq!(why.is_none(), ok, "{workspace}: {why:?}");
+        }
     }
 
     #[test]

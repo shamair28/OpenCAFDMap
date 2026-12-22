@@ -1,8 +1,9 @@
-# Push a v4 version tag on rust-test to publish a GitHub pre-release with OpenCAFDMap.zip (OpenLauncher.exe and its
+# Push a v4 version tag to publish a GitHub pre-release with OpenCAFDMap.zip (OpenLauncher.exe and its
 # files) and its SHA-256. v2 and v3 releases come from their own branches' copy of this file: a tag runs the workflow
 # of the commit it points to.
 #   v4.x.y-beta.N   OpenLauncher v4 (Rust) preview: a pre-release, never "latest", no setup attached. v2 and v3
 #                   installs only look at releases of their own major version, so they are never offered it.
+# Stable v4 tags are refused on purpose: see "When v4 becomes the main version" in docs/RUST_PORT.md first.
 name: release
 on:
   push:
@@ -39,6 +40,7 @@ jobs:
           cat > notes.md <<NOTES
           ## Preview of OpenLauncher v4 (Rust) - not the stable release
           **Try it:** download OpenCAFDMap.zip below, extract it into a new folder and start OpenLauncher.exe. No Python needed.
+          **Already on v4:** Updates > Update launcher.
           NOTES
           gh release create "$TAG" dist/OpenCAFDMap.zip dist/OpenCAFDMap.zip.sha256 --title "OpenLauncher $TAG (v4 preview)" \
             --notes-file notes.md --prerelease --latest=false
