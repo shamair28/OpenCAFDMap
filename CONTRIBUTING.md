@@ -81,6 +81,7 @@ GitHub picks `main` by default, so change the **base** branch for code. Names go
 
 ## Before you open a pull request
 1. Press **Check contributions** in OpenLauncher (or run `python ocm\check_names.py --db`). There must be no errors, and your rows should match your DB.
+   For versioned rows, each local CAFD version in the specified range is checked. **Not found** means that version is in the DB but lacks the field or value; **not checked** means the DB has no version in that range. Use a DB built from the exact CAFD you checked. GitHub runs format checks without PSdZData.
 2. **Check what you're committing.** Keep names and code in separate pull requests, and never commit:
    - psdzdata or decrypted psdzdata files (BMW's own CAFD/FAFP XMLs)
    - your workspace DB

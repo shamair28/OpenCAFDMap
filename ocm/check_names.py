@@ -17,6 +17,8 @@ import os
 import re
 import sqlite3
 import sys
+from contextlib import closing
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
@@ -40,8 +42,7 @@ def check_file(path, errors, warnings, keys, scoped_keys=None):
     rel = relpath(path)
     scoped = os.path.basename(os.path.dirname(os.path.abspath(path))).lower() == "versioned"
     ncol = 9 if scoped else 8
-    for ln, raw in enumerate(open(path, encoding="utf-8"), 1):
-        line = raw.rstrip("\r\n")
+    for ln, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip() or line.startswith("#"):
             continue
         f = line.split("\t")
@@ -89,11 +90,11 @@ def check_file(path, errors, warnings, keys, scoped_keys=None):
         if name and not cmt and not vhex:  # value rows usually share the function's source
             warnings.append(f"{where}: no comment - please say where the name comes from")
         key = (cid, addr, st, en or st, mask, vhex)
-        if name and scoped:
+        if scoped:
             # version-scoped rows conflict only where their ranges overlap; they win over every-version rows
             for r in rng:
                 for prev_r, prev_name, prev_where in (scoped_keys if scoped_keys is not None else {}).get(key, []):
-                    if prev_name != name and versions.overlap(r, prev_r):
+                    if name and prev_name and prev_name != name and versions.overlap(r, prev_r):
                         errors.append(f"{where}: '{name}' conflicts with '{prev_name}' at {prev_where} for "
                                       f"{versions.text(*r)}")
                 if scoped_keys is not None:
@@ -272,23 +273,41 @@ def check_xml(path, errors, warnings):
     return n
 
 
-def db_report(keys, db):
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    miss = []
-    for (cid, addr, st, en, mask, vhex), (name, where) in keys.items():
-        if not st:
-            q = con.execute("SELECT 1 FROM datagroup d JOIN cafd c ON c.pk=d.cafd_pk WHERE c.cafd_id=? AND d.address=? "
-                            "LIMIT 1", (cid, addr))
-        elif not vhex:
-            q = con.execute("SELECT 1 FROM func f JOIN cafd c ON c.pk=f.cafd_pk WHERE c.cafd_id=? AND f.address=? AND "
-                            "f.start=? AND f.end=? AND f.mask=? LIMIT 1", (cid, addr, int(st), int(en), mask))
-        else:
-            q = con.execute("SELECT 1 FROM val v JOIN func f ON f.pk=v.func_pk JOIN cafd c ON c.pk=f.cafd_pk WHERE "
-                            "c.cafd_id=? AND f.address=? AND f.start=? AND f.end=? AND f.mask=? AND v.hex=? LIMIT 1",
-                            (cid, addr, int(st), int(en), mask, vhex))
-        if not q.fetchone():
-            miss.append(f"{where}: '{name}' matches nothing in your DB (other series, or a typo?)")
-    return miss
+def db_matches(con, key):
+    cid, addr, st, en, mask, vhex = key
+    if not st:
+        q = con.execute("SELECT c.pk FROM datagroup d JOIN cafd c ON c.pk=d.cafd_pk "
+                        "WHERE c.cafd_id=? AND d.address=?", (cid, addr))
+    elif not vhex:
+        q = con.execute("SELECT c.pk FROM func f JOIN cafd c ON c.pk=f.cafd_pk WHERE c.cafd_id=? AND f.address=? "
+                        "AND f.start=? AND f.end=? AND f.mask=?", (cid, addr, int(st), int(en), mask))
+    else:
+        q = con.execute("SELECT c.pk FROM val v JOIN func f ON f.pk=v.func_pk JOIN cafd c ON c.pk=f.cafd_pk WHERE "
+                        "c.cafd_id=? AND f.address=? AND f.start=? AND f.end=? AND f.mask=? AND v.hex=?",
+                        (cid, addr, int(st), int(en), mask, vhex))
+    return {pk for pk, in q}
+
+
+def db_report(keys, scoped_keys, db):
+    miss, scoped_miss, unavailable = [], [], []
+    with closing(sqlite3.connect(Path(db).resolve().as_uri() + "?mode=ro", uri=True)) as con:
+        for key, (name, where) in keys.items():
+            if not db_matches(con, key):
+                miss.append(f"{where}: '{name}' matches nothing in your DB (other series, or a typo?)")
+        for key, rows in scoped_keys.items():
+            cid = key[0]
+            available = [(pk, ver, versions.key(main, sub, patch)) for pk, ver, main, sub, patch in con.execute(
+                "SELECT pk, version, main, sub, patch FROM cafd WHERE cafd_id=? ORDER BY main, sub, patch", (cid,))]
+            matches = db_matches(con, key)
+            for bounds, name, where in rows:
+                label = f"{where}: '{name}'" if name else where
+                covered = [(pk, ver) for pk, ver, num in available if versions.overlap(bounds, (num, num))]
+                if not covered:
+                    unavailable.append(f"{label}: no version of CAFD {cid} in your DB for {versions.text(*bounds)}")
+                for pk, ver in covered:
+                    if pk not in matches:
+                        scoped_miss.append(f"{label}: field or value not found in CAFD {cid} {ver}")
+    return miss, scoped_miss, unavailable
 
 
 def main():
@@ -331,13 +350,18 @@ def main():
         print(f"untrimmed packages: {n_untr} names")
     print(f"{sum(1 for p in files if p.lower().endswith('.tsv'))} names files ({len(keys)} names{f', {sum(map(len, scoped_keys.values()))} version-scoped' if scoped_keys else ''}), {n_xml} definition XMLs ({n_xml_fn} functions): "
           f"{len(errors)} errors, {len(warnings)} warnings")
-    if a.db:
+    if a.db and not errors:
         db = a.db if isinstance(a.db, str) else config.paths().db
         if os.path.exists(db):
-            miss = db_report(keys, db)
-            for m in miss:
+            miss, scoped_miss, unavailable = db_report(keys, scoped_keys, db)
+            for m in miss + scoped_miss:
                 print("not found:", m)
-            print(f"{len(keys) - len(miss)}/{len(keys)} names match your DB ({os.path.basename(db)})")
+            for m in unavailable:
+                print("not checked:", m)
+            print(f"{len(keys) - len(miss)}/{len(keys)} unscoped names match your DB ({os.path.basename(db)})")
+            if scoped_keys:
+                print(f"Version-scoped checks: {len(scoped_miss)} missing field/value matches, "
+                      f"{len(unavailable)} ranges with no local version")
         else:
             print(f"no DB at {db}; skipped the DB check")
     sys.exit(1 if errors else 0)
