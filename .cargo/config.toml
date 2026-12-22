@@ -1,0 +1,3 @@
+# Build the C runtime into OpenLauncher.exe: without it the exe needs VCRUNTIME140.dll, which not every PC has.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -41,6 +41,7 @@ All JVM-side Nashorn scripts (`esys/*.js`) remain JavaScript. OpenLauncher passe
 
 ## Branch & Updater Notes
 
+- Release: push a `v4.x.y-beta.N` tag on `rust-test`. `.github/workflows/release.yml` (this branch's own copy) tests, builds and publishes a pre-release. v2 and v3 installs never offer it. v4 can't replace itself yet: `OpenLauncher-Setup.bat` only installs v2 and v3.
 - While under development on `rust-test`, the updater in `crates/ocm-core/src/updater.rs` is temporarily decoupled from `main` and `v3-testing` and linked solely to `rust-test` for source-checkout syncs, while the **OpenLauncher Updater** window lets you browse and download **Stable** or **Pre-Release** GitHub Releases directly.
 
 ## Regression status

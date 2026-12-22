@@ -2638,7 +2638,7 @@ dependencies = [
 
 [[package]]
 name = "ocm-core"
-version = "4.0.0-alpha.0"
+version = "4.0.0-beta.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2683,7 +2683,7 @@ dependencies = [
 
 [[package]]
 name = "openlauncher"
-version = "4.0.0-alpha.0"
+version = "4.0.0-beta.1"
 dependencies = [
  "anyhow",
  "clap",

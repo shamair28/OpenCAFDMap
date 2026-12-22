@@ -34,7 +34,36 @@ pub const UPDATE_REPO: &str = "shamair28/OpenCAFDMap";
 pub const UPDATE_BRANCH: &str = "rust-test";
 
 /// Release major channel followed by automatic background checks.
-pub const CHANNEL: u32 = 3;
+pub const CHANNEL: u32 = 4;
+
+/// Newest major version `OpenLauncher-Setup.bat` can install (it only knows the Python versions).
+pub const SETUP_CHANNEL: u32 = 3;
+
+/// Everything OpenLauncher releases (v2 - v4) put in the install folder, lower-case. Replacing an install removes
+/// these and nothing else: the folder can hold the user's own files too.
+const PROGRAM_ENTRIES: &[&str] = &[
+    "__pycache__",
+    "assets",
+    "config.example.json",
+    "contributing.md",
+    "data",
+    "definitions",
+    "definitions.json",
+    "docs",
+    "esys",
+    "lib",
+    "license",
+    "names",
+    "ocm",
+    "openlauncher.bat",
+    "openlauncher.exe",
+    "openlauncher.py",
+    "readme.md",
+    "start-esys-opencafdmap.bat",
+    "tests",
+    "third-party-licenses.txt",
+    "version",
+];
 
 /// Git branch for source checkout updates (temporarily linked solely to `rust-test`).
 pub const PREVIEW_BRANCH: &str = "rust-test";
@@ -703,7 +732,8 @@ pub fn filter_releases_by_channel(rels: &[ReleaseInfo], prerelease: bool) -> Vec
 /// Verify (when `expected_sha256` is given) and extract a release `OpenCAFDMap.zip` into `target_dir`.
 ///
 /// Refuses to overwrite a git clone (`.git`), rejects path traversal entries, and keeps any existing
-/// `workspace/` folder and `config.json` intact.
+/// `workspace/` folder and `config.json` intact. In a folder that already has OpenLauncher, the old program files
+/// ([`PROGRAM_ENTRIES`]) are removed first; anything else in there is left alone.
 pub fn extract_release_zip_to_dir(
     zdata: &[u8],
     expected_sha256: Option<&str>,
@@ -748,14 +778,14 @@ pub fn extract_release_zip_to_dir(
 
     fs::create_dir_all(target_dir)?;
 
-    // If upgrading an existing non-git release install, remove old program files except workspace/ & config.json
+    // Upgrading an existing non-git release install: remove the old program files, never the user's own
     let is_upgrade = target_dir.join("openlauncher.py").exists()
         || target_dir.join("OpenLauncher.exe").exists();
     if is_upgrade {
         for entry in fs::read_dir(target_dir)? {
             let entry = entry?;
             let fname = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if fname == "workspace" || fname == "config.json" {
+            if !PROGRAM_ENTRIES.contains(&fname.as_str()) {
                 continue;
             }
             let p = entry.path();
@@ -798,15 +828,31 @@ pub fn extract_release_zip_to_dir(
     Ok(())
 }
 
+/// Can `OpenLauncher-Setup.bat` install this release?
+pub fn setup_can_install(tag: &str) -> bool {
+    vtuple(tag)
+        .core
+        .first()
+        .is_some_and(|major| *major <= u64::from(SETUP_CHANNEL))
+}
+
 /// Download a chosen GitHub release's `OpenCAFDMap.zip` (+ `.sha256` verification when available)
-/// and extract it cleanly into `target_dir`.
+/// and extract it cleanly into `target_dir`, which can't be the folder this OpenLauncher runs from
+/// (`running_root`): its files are in use, so replacing them would stop halfway.
 pub fn download_and_extract_release(
     release: &ReleaseInfo,
     target_dir: &Path,
+    running_root: &Path,
     mut out: impl FnMut(&str),
 ) -> Result<()> {
     if !is_valid_tag(&release.tag_name) {
         bail!("not a release tag: {}", release.tag_name);
+    }
+    if norm_path_case_folded(target_dir) == norm_path_case_folded(running_root) {
+        bail!(
+            "{} is the folder this OpenLauncher runs from - pick another one, or close OpenLauncher and extract the zip over it.",
+            target_dir.display()
+        );
     }
     if target_dir.join(".git").exists() {
         bail!(
@@ -857,6 +903,12 @@ pub fn install_release_in_place(
     release: &ReleaseInfo,
     out: impl FnMut(&str),
 ) -> Result<()> {
+    if !setup_can_install(&release.tag_name) {
+        bail!(
+            "{} can't be installed in place yet: download it to a folder instead",
+            release.tag_name
+        );
+    }
     launcher_update(paths, Some(&release.tag_name), out)
 }
 
@@ -1008,13 +1060,17 @@ pub(crate) fn prepare_launcher_update_env(
         Some(v) if !v.is_empty() => v.to_string(),
         _ => {
             let rels = rels_fallback()?;
-            launcher_latest_for(CHANNEL, &rels)
-                .ok_or_else(|| anyhow!("there's no OpenLauncher v{CHANNEL} release to install yet"))?
+            launcher_latest_for(SETUP_CHANNEL, &rels).ok_or_else(|| {
+                anyhow!("there's no OpenLauncher v{SETUP_CHANNEL} release to install yet")
+            })?
         }
     };
     let tag = format!("v{}", ver.trim_start_matches('v'));
     if !is_valid_tag(&tag) {
         bail!("not a release tag: {tag}");
+    }
+    if !setup_can_install(&tag) {
+        bail!("OpenLauncher-Setup.bat can't install {tag}");
     }
     let text = String::from_utf8_lossy(setup_data);
     validate_setup_script(&text)?;
@@ -1062,8 +1118,9 @@ pub fn launcher_update(
         Some(v) if !v.is_empty() => v.to_string(),
         _ => {
             let rels = fetch_releases()?;
-            launcher_latest_for(CHANNEL, &rels)
-                .ok_or_else(|| anyhow!("there's no OpenLauncher v{CHANNEL} release to install yet"))?
+            launcher_latest_for(SETUP_CHANNEL, &rels).ok_or_else(|| {
+                anyhow!("there's no OpenLauncher v{SETUP_CHANNEL} release to install yet")
+            })?
         }
     };
     let tag_check = format!("v{}", resolved_ver.trim_start_matches('v'));
@@ -1392,7 +1449,7 @@ mod tests {
     fn test_stable_v3_follows_v3_only() {
         let after = after_v3_rels();
         assert_eq!(
-            launcher_check_core(Some("3.0.0".into()), false, CHANNEL, &after),
+            launcher_check_core(Some("3.0.0".into()), false, 3, &after),
             (Some("3.0.0".into()), Some("3.0.0".into()), false)
         );
         let newer = parse_releases(&gh_releases(&[
@@ -1402,7 +1459,7 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(
-            launcher_check_core(Some("3.0.0".into()), false, CHANNEL, &newer),
+            launcher_check_core(Some("3.0.0".into()), false, 3, &newer),
             (Some("3.0.0".into()), Some("3.0.1".into()), true)
         );
     }
@@ -1412,11 +1469,11 @@ mod tests {
         let before = before_v3_rels();
         let after = after_v3_rels();
         assert_eq!(
-            launcher_check_core(Some("3.0.0-rc.5".into()), true, CHANNEL, &before),
+            launcher_check_core(Some("3.0.0-rc.5".into()), true, 3, &before),
             (Some("3.0.0-rc.5".into()), Some("3.0.0-rc.6".into()), true)
         );
         assert_eq!(
-            launcher_check_core(Some("3.0.0-rc.6".into()), true, CHANNEL, &after),
+            launcher_check_core(Some("3.0.0-rc.6".into()), true, 3, &after),
             (Some("3.0.0-rc.6".into()), Some("3.1.0-rc.1".into()), true)
         );
         let only_stable = parse_releases(&gh_releases(&[
@@ -1425,16 +1482,44 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(
-            launcher_check_core(Some("3.0.0-rc.6".into()), true, CHANNEL, &only_stable),
+            launcher_check_core(Some("3.0.0-rc.6".into()), true, 3, &only_stable),
             (Some("3.0.0-rc.6".into()), Some("3.0.0".into()), true)
         );
+    }
+
+    /// v4 installs follow v4 previews, never v3 ones; "Back to stable" is v3 until there's a v4 release.
+    #[test]
+    fn test_v4_preview_follows_v4() {
+        let rels = parse_releases(&gh_releases(&[
+            ("v3.1.0", false, false),
+            ("v3.2.0-beta.1", true, false),
+            ("v4.0.0-beta.1", true, false),
+        ]))
+        .unwrap();
+        let cur = || Some("4.0.0-beta.1".to_string());
+        assert_eq!(launcher_check_core(cur(), true, CHANNEL, &rels), (cur(), cur(), false));
+        assert_eq!(stable_target_for(CHANNEL, &rels).as_deref(), Some("3.1.0"));
+
+        let mut newer = rels.clone();
+        newer.push(("v4.0.0-beta.2".into(), true));
+        assert_eq!(
+            launcher_check_core(cur(), true, CHANNEL, &newer),
+            (cur(), Some("4.0.0-beta.2".into()), true)
+        );
+        // v3 installs aren't offered v4
+        assert_eq!(
+            launcher_check_core(Some("3.1.0".into()), true, 3, &newer).1.as_deref(),
+            Some("3.2.0-beta.1")
+        );
+        assert!(setup_can_install("v3.1.0-beta.1") && setup_can_install("v2.3.11"));
+        assert!(!setup_can_install("v4.0.0-beta.2"));
     }
 
     #[test]
     fn test_no_v3_release_yet_means_no_update() {
         let only_v2 = parse_releases(&gh_releases(&[("v2.3.11", false, false)])).unwrap();
         assert_eq!(
-            launcher_check_core(Some("3.0.0".into()), false, CHANNEL, &only_v2),
+            launcher_check_core(Some("3.0.0".into()), false, 3, &only_v2),
             (Some("3.0.0".into()), Some("3.0.0".into()), false)
         );
     }
@@ -1442,11 +1527,11 @@ mod tests {
     #[test]
     fn test_back_to_stable_is_v3_or_v2_before_v3() {
         assert_eq!(
-            stable_target_for(CHANNEL, &before_v3_rels()).as_deref(),
+            stable_target_for(3, &before_v3_rels()).as_deref(),
             Some("2.3.11")
         );
         assert_eq!(
-            stable_target_for(CHANNEL, &after_v3_rels()).as_deref(),
+            stable_target_for(3, &after_v3_rels()).as_deref(),
             Some("3.0.0")
         );
     }
@@ -1459,7 +1544,7 @@ mod tests {
         assert!(!rels.iter().any(|(t, _)| t == "v3.0.1.1")); // 4-part side build excluded
         assert_eq!(newest(2, false, &rels).as_deref(), Some("2.3.12"));
         assert_eq!(
-            preview_latest_for(CHANNEL, &rels).as_deref(),
+            preview_latest_for(3, &rels).as_deref(),
             Some("3.1.0-rc.1")
         );
     }
@@ -1506,6 +1591,8 @@ mod tests {
 
         // Bad version refused
         assert!(prepare_launcher_update_env(&paths, Some("3.0.0;calc"), || Ok(after.clone()), &setup).is_err());
+        // v4: not something setup can install
+        assert!(prepare_launcher_update_env(&paths, Some("4.0.0-beta.2"), || Ok(after.clone()), &setup).is_err());
         // 4-part side build refused
         assert!(prepare_launcher_update_env(&paths, Some("3.0.1.1"), || Ok(after), &setup).is_err());
 
@@ -1622,6 +1709,32 @@ mod tests {
         assert_eq!(fs::read(dst.join("workspace/keep.txt")).unwrap(), b"keep");
         assert_eq!(fs::read(dst.join("config.json")).unwrap(), b"{\"mine\":true}");
 
+        // A folder that also holds the user's own files (OpenLauncher.exe put on the Desktop): only ours are replaced
+        fs::create_dir_all(dst.join("Photos")).unwrap();
+        fs::write(dst.join("Photos/car.jpg"), b"jpg").unwrap();
+        fs::write(dst.join("notes.txt"), b"mine").unwrap();
+        fs::create_dir_all(dst.join("Names")).unwrap();
+        fs::write(dst.join("Names/old.tsv"), b"old").unwrap();
+        extract_release_zip_to_dir(&zdata, Some(&good_sha), &dst, |_| {}).unwrap();
+        assert_eq!(fs::read(dst.join("Photos/car.jpg")).unwrap(), b"jpg");
+        assert_eq!(fs::read(dst.join("notes.txt")).unwrap(), b"mine");
+        assert!(!dst.join("Names").exists());
+
+        // Refuses the folder this OpenLauncher runs from, before downloading anything
+        let release = ReleaseInfo {
+            tag_name: "v4.0.0-beta.2".into(),
+            name: String::new(),
+            prerelease: true,
+            published_at: String::new(),
+            html_url: String::new(),
+            body: String::new(),
+            assets: Vec::new(),
+        };
+        let same = PathBuf::from(dst.to_string_lossy().to_uppercase());
+        let err = download_and_extract_release(&release, &same, &dst, |_| {}).unwrap_err();
+        assert!(err.to_string().contains("runs from"), "{err}");
+        assert!(dst.join("OpenLauncher.exe").exists());
+
         // Refuses a git clone directory
         let git_dir = tmp.path().join("clone");
         fs::create_dir_all(git_dir.join(".git")).unwrap();
@@ -1638,7 +1751,7 @@ mod tests {
         fs::write(root.join("VERSION"), "v3.0.0\n").unwrap();
         assert!(!is_preview(root));
         assert_eq!(
-            launcher_check_with_rels(root, CHANNEL, &after),
+            launcher_check_with_rels(root, 3, &after),
             (Some("3.0.0".into()), Some("3.0.0".into()), false)
         );
 
@@ -1646,7 +1759,7 @@ mod tests {
         fs::write(root.join("VERSION"), "3.0.0-rc.6\n").unwrap();
         assert!(is_preview(root));
         assert_eq!(
-            launcher_check_with_rels(root, CHANNEL, &after),
+            launcher_check_with_rels(root, 3, &after),
             (Some("3.0.0-rc.6".into()), Some("3.1.0-rc.1".into()), true)
         );
     }

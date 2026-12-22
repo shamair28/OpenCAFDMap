@@ -80,22 +80,21 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 
 ## Requirements
 - Windows with **E-Sys** and its **psdzdata** (the psdzdata folder E-Sys is set up with)
-- **Python 3.10+** with tkinter (the python.org installer includes it). No extra packages needed; setup can install Python for you.
+- Nothing else: OpenLauncher v4 is one program, `OpenLauncher.exe`. It doesn't need Python (v3 does).
 
 ## Install
-1. On the [**Releases**](https://github.com/shamair28/OpenCAFDMap/releases/latest) page, download **`OpenLauncher-Setup.bat`** and double-click it. Windows may warn about a downloaded file: choose *More info* → *Run anyway* if you trust it.
-2. Setup:
-   - asks for an install folder (default `%LOCALAPPDATA%\OpenCAFDMap`; no admin rights needed)
-   - checks for Python and offers to install it with `winget` if it's missing
-   - downloads the latest release, verifies its SHA-256 checksum and installs it
-   - creates **OpenLauncher** shortcuts on your Desktop and in the Start menu
+**v4 is a preview.** For the stable version, use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest).
 
-**Upgrading:** run setup again. Your `workspace\` and settings are kept.
-**Manual install:** extract `OpenCAFDMap.zip` from the release (or clone the repo) anywhere and double-click `OpenLauncher.bat`. OpenLauncher's **Desktop shortcut** button adds the icon shortcut.
-**Uninstall:** delete the install folder and the OpenLauncher shortcuts.
+1. Download **`OpenCAFDMap.zip`** from the newest v4 pre-release on the [Releases](https://github.com/shamair28/OpenCAFDMap/releases) page.
+2. Extract it into a **new folder**, not over a v3 install, so you can go back any time.
+3. Start **`OpenLauncher.exe`**. It isn't signed, so Windows may warn about it: choose *More info* → *Run anyway* if you trust it.
+
+**Updating:** close OpenLauncher and E-Sys, then extract the newer zip over the folder. Your `workspace\` and `config.json` aren't in the zip, so they stay.
+**Using your v3 settings:** copy `config.json` from your v3 folder. v4 builds its own `workspace\`.
+**Uninstall:** delete the folder.
 
 ## Quick start
-1. Open **OpenLauncher** (the shortcut, or `OpenLauncher.bat`).
+1. Open **`OpenLauncher.exe`**.
 2. Check the **E-Sys folder** (found automatically if it's in the usual place) and the **Main series** of your car (`F030` for an F82, not the E-Sys target; the dropdown lists the chassis in each). Leave psdzdata empty to use the one E-Sys is set up with. Press **Save settings**.
 3. Pick your chassis in the **chassis lookup** in Settings to see its E-Sys connection target (`F020` for an F82, listed as `F20` in E-Sys). Press **Start E-Sys with Open CAFD Map**, select the target in E-Sys when connecting, and open a CAFD. The tree shows names and labels without a full build.
    - The first start reads your psdzdata's FA→FP mapping once (about 20 seconds) so option codes like `SA5AC` show up.
@@ -125,26 +124,26 @@ New names and definition files are merged into the repo all the time; you don't 
 
 Your workspace (DB, settings, `my_names.tsv`) is never touched.
 
-**Launcher updates** (new OpenLauncher releases) are checked when OpenLauncher opens too. **Update launcher** downloads the latest release's `OpenLauncher-Setup.bat` and runs it for the folder OpenLauncher is installed in, even if that isn't the default folder. OpenLauncher closes, setup replaces the program files (keeping `workspace\` and `config.json`) and OpenLauncher starts again. Close E-Sys first. Any edits you made in `names\`, `definitions\` or `data\` are backed up to `workspace\backups\` first. If the release's definitions are older than the ones you had, OpenLauncher offers the newer definitions again right after.
+**Launcher updates** (new v4 pre-releases) are checked when OpenLauncher opens too. v4 can't replace itself yet: **Update launcher** shows the new version, and you extract its zip over your folder (see [Install](#install)).
 
-**Git clones** follow `origin/main` instead of releases:
+**Git clones** follow `origin/rust-test` instead of releases:
 - **Update launcher** runs `git pull --ff-only`, then restarts OpenLauncher.
-- **Force update** also works when a plain pull can't run (local edits or commits). It first saves everything, then moves `main` to `origin/main`:
+- **Force update** also works when a plain pull can't run (local edits or commits). It first saves everything, then moves the branch to `origin/rust-test`:
   - uncommitted changes go to a git stash (`git stash list`);
   - local commits get a branch named `openlauncher-backup-<time>`.
 
-  `workspace\` and `config.json` are git-ignored and never touched. A git clone is updated with `git pull --ff-only`. Command line: `python ocm\updater.py [--update]`.
+  `workspace\` and `config.json` are git-ignored and never touched. A git clone is updated with `git pull --ff-only`. Command line: `OpenLauncher.exe updater [--update]`.
 
 The definitions version (`definitions.json`, e.g. `2026.11.09.1`) is bumped automatically on GitHub after every merged contribution.
 
 ## How the labels get into E-Sys (and why it can't conflict with other launchers)
-Open CAFD Map **only runs inside an E-Sys it starts itself**: OpenLauncher's **Start E-Sys** button, or `Start-ESys-OpenCAFDMap.bat`.
+Open CAFD Map **only runs inside an E-Sys it starts itself**: OpenLauncher's **Start E-Sys** button, or `OpenLauncher.exe esys launch`.
 
 - It starts a **new** E-Sys process from E-Sys's own JRE, classpath and VM options, read from your E-Sys version's own `E-Sys.bat` (only the classpath, working folder, `-X`/`-D` options and main class are taken; other additions such as `-javaagent` are left out). Java's built-in JavaScript runner is the entry point. [`esys/bootstrap.js`](esys/bootstrap.js) loads [`esys/agent.js`](esys/agent.js), then calls E-Sys's normal main class.
 - **Nothing is installed into E-Sys**: no edited `.bat`, jar, config file, `-javaagent` hook or environment variable. The E-Sys folder is only read. E-Sys started any other way (`E-Sys.exe`, `E-Sys.bat`, another launcher) never sees our code.
 - Both scripts **refuse to run** unless OpenLauncher's `-Docm.launcher=1` switch is present.
 - The agent only **renames tree nodes in memory** (group, function and value names). It never changes coding data, NCDs or anything E-Sys sends to the car. The only files it writes in E-Sys's data folder are the FA / SVT backups (below). If it fails to load, E-Sys starts normally without labels.
-- When you open a CAFD that has no definition file yet, the agent saves that CAFD as E-Sys loaded it to `workspace\runtime_cafd\` and runs [`ocm/runtime_defs.py`](ocm/runtime_defs.py) on it, the same labelling code as **Build definitions**. Everything stays on your machine. **Apply names** refreshes these definitions too.
+- When you open a CAFD that has no definition file yet, the agent saves that CAFD as E-Sys loaded it to `workspace\runtime_cafd\` and runs `OpenLauncher.exe runtime-defs` on it, the same labelling code as **Build definitions**. Everything stays on your machine. **Apply names** refreshes these definitions too.
 - The agent also adds an **OpenLauncher** section to E-Sys's left navigation bar ([`esys/tools.js`](esys/tools.js), below). It's only in E-Sys started by OpenLauncher.
 
 **E-Sys versions:** tested with E-Sys 26.04 and 26.10 (Java 17), 25.10 (Java 11) and 3.35.3 (Java 8). Java 15 removed the JavaScript runner OpenLauncher uses, so the first time you start a 26.x E-Sys, OpenLauncher downloads OpenJDK's standalone one (2.4 MB, checked against its SHA-256) into `workspace\lib\nashorn\`. Labels (including definitions built on demand) work on all of them: E-Sys 3.x keeps an open CAFD in its older CAF model, which the agent recognises separately, so 25.x is handled exactly as before. The OpenLauncher section (Compare NCD, Cheat Sheet) needs the navigation bar of E-Sys 25.x and 26.x.
@@ -232,19 +231,18 @@ Code changes go to a testing branch instead: `v3-testing` for the Python launche
 
 ## Command line
 ```
-python ocm\pipeline.py build | names | check     same as OpenLauncher's buttons
-python ocm\esys.py launch                         start E-Sys with Open CAFD Map
-python ocm\runtime_defs.py --all                  rebuild the definitions E-Sys made on demand
-python ocm\defdb.py search 5AC --cafd 000043AF    query the definition DB
-python ocm\bc_tool.py show latest:BDC_BODY3 --group 3221
-python ocm\cod_import.py --sheet                  BimmerCode backup diffs -> a sheet to name
-python ocm\check_names.py --db                    which names match your DB
+OpenLauncher.exe pipeline build | names | check   same as OpenLauncher's buttons
+OpenLauncher.exe esys launch                      start E-Sys with Open CAFD Map
+OpenLauncher.exe runtime-defs --all               rebuild the definitions E-Sys made on demand
+OpenLauncher.exe defdb search 5AC --cafd 000043AF query the definition DB
+OpenLauncher.exe bc-tool show latest:BDC_BODY3 --group 3221
+OpenLauncher.exe check-names --db                 which names match your DB
+OpenLauncher.exe --help                           everything else
 ```
 
 ## Layout
 ```
-OpenLauncher.bat           OpenLauncher (openlauncher.py)
-Start-ESys-OpenCAFDMap.bat E-Sys with labels, using the saved settings
+OpenLauncher.exe           OpenLauncher
 names\                     community names (CC0)          <- contributions go here
   cheatsheet\              BMW names from a cheat sheet that can't be shipped
 definitions\               contributed definition XMLs and cheat sheets   <- and here
@@ -252,10 +250,11 @@ definitions\               contributed definition XMLs and cheat sheets   <- and
 definitions.json           definitions version + checksums (bumped by GitHub; used by the updater)
 data\                      FP criteria labels, SA option titles, ECU names, reference vehicles (contexts)
 esys\                      bootstrap.js + agent.js + tools.js + cheatsheet.js + backup.js (in E-Sys), decrypt.js (headless), test_agent.js
-ocm\                       Python tools: build_defdb, export_defs, rules, defdb, bc_tool, bc_gui, ...
+crates\                    the Rust source: ocm-core (library), openlauncher (the program)
+ocm\                       maintainer scripts that make the data\ tables (Python)
 docs\                      Backup Editor guide, examples
 assets\                    OpenLauncher icon (make_icon.py redraws it)
-installer\                 OpenLauncher-Setup.bat + release builder (used by the release workflow)
+installer\                 release builder (used by the release workflow)
 workspace\                 (created locally, git-ignored) DB, decrypted cache, definitions, runtime_cafd, logs, backups
 ```
 

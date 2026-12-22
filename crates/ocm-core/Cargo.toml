@@ -1,6 +1,6 @@
 [package]
 name = "ocm-core"
-version = "4.0.0-alpha.0"
+version = "4.0.0-beta.1"
 edition = "2021"
 license = "MIT"
 description = "Core engine for OpenLauncher / Open CAFD Map"

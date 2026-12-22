@@ -1,6 +1,6 @@
 [package]
 name = "openlauncher"
-version = "4.0.0-alpha.0"
+version = "4.0.0-beta.1"
 edition = "2021"
 license = "MIT"
 description = "OpenLauncher - Open CAFD Map native Windows GUI and CLI"

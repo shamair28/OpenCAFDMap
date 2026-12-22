@@ -1167,6 +1167,17 @@ impl LauncherApp {
             return;
         }
         let new = self.launcher_new.clone();
+        if new.as_deref().is_some_and(|v| !updater::setup_can_install(v)) {
+            // setup can't install v4 yet: show the release and its download instead
+            self.updater_channel = if new.as_deref().is_some_and(|v| v.contains('-')) {
+                updater::ReleaseChannel::PreRelease
+            } else {
+                updater::ReleaseChannel::Stable
+            };
+            self.updater_selected_tag = new.map(|v| format!("v{v}"));
+            self.open_updater_window(ctx);
+            return;
+        }
         let what = match &new {
             Some(v) => format!("OpenLauncher v{v}"),
             None => "the latest release".to_string(),
@@ -1239,10 +1250,11 @@ impl LauncherApp {
             release.tag_name,
             target_dir.display()
         ));
+        let root = self.root.clone();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            let res = updater::download_and_extract_release(&release, &target_dir, |line| {
+            let res = updater::download_and_extract_release(&release, &target_dir, &root, |line| {
                 send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
             });
             match res {
@@ -3802,8 +3814,9 @@ impl LauncherApp {
                             ui.add_space(10.0);
 
                             // Action buttons for the selected release
+                            let setup_ok = updater::setup_can_install(&sel.tag_name);
                             let can_in_place =
-                                !self.is_git_clone && self.launcher_blocker.is_none();
+                                !self.is_git_clone && self.launcher_blocker.is_none() && setup_ok;
                             ui.horizontal_wrapped(|ui| {
                                 if can_in_place {
                                     let lbl = format!("Install {} (in place)", sel.tag_name);
@@ -3852,9 +3865,13 @@ impl LauncherApp {
                                 ui.add_space(4.0);
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(
-                                            "Running from a git source checkout — downloads extract into a folder you choose without touching .git. Use the Source (rust-test) tab to update this checkout.",
-                                        )
+                                        RichText::new(if self.is_git_clone {
+                                            "Running from a git source checkout — downloads extract into a folder you choose without touching .git. Use the Source (rust-test) tab to update this checkout."
+                                        } else if !setup_ok {
+                                            "v4 can't replace itself yet: download it to a new folder and copy your workspace folder and config.json there, or close OpenLauncher and extract the zip from GitHub over this folder."
+                                        } else {
+                                            "This install can't be updated in place; downloads extract into a folder you choose."
+                                        })
                                         .color(theme::FAINT)
                                         .size(11.5),
                                     )
