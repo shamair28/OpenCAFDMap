@@ -2,7 +2,7 @@
 //!
 //! Direct 1:1 port of `ocm/defdb.py`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -11,7 +11,7 @@ use anyhow::{bail, Context, Result};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use regex::Regex;
-use rusqlite::{params, Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 use crate::bimmercode;
 use crate::rules::{self, FaAttrs, FpMap};
@@ -327,17 +327,6 @@ pub fn svt_cafds(path: &Path) -> Result<Vec<(Option<String>, String, String)>> {
         }
     }
     Ok(out)
-}
-
-fn trim_hex(h: Option<&str>, n: usize) -> String {
-    let s = h.unwrap_or("?");
-    if s.chars().count() <= n {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(n).collect();
-        out.push('\u{2026}');
-        out
-    }
 }
 
 /// List CAFD ids, version counts, latest version, and ECU names (`defdb.py ids`).
@@ -660,7 +649,33 @@ pub fn cmd_diff_ncd(
     Ok(())
 }
 
+/// A field of a CAFD, as `svt_compare` reports it.
+struct ComparedFunc {
+    pk: i64,
+    address: String,
+    start: i64,
+    end: i64,
+    mask: String,
+    name: String,
+}
+
+/// Is exactly this CAFD version in the DB?
+fn has_version(con: &Connection, cid: &str, ver: &str) -> Result<bool> {
+    Ok(con
+        .query_row(
+            "SELECT 1 FROM cafd WHERE cafd_id=? AND version=?",
+            params![cid, ver],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
 /// Compare factory coding of vehicle A vs vehicle B (`defdb.py compare`).
+///
+/// A CAFD version of the SVT that isn't in the DB is compared as the latest one, and the report says so. With
+/// `strict`, that is an error instead, raised before anything is reported; so is a requested CAFD the SVT
+/// doesn't have.
 #[allow(clippy::too_many_arguments)]
 pub fn svt_compare(
     con: &Connection,
@@ -670,8 +685,12 @@ pub fn svt_compare(
     fa_b_path: Option<&Path>,
     svt_path: Option<&Path>,
     cafd_csv: Option<&str>,
+    strict: bool,
     out: &mut impl FnMut(&str),
 ) -> Result<usize> {
+    if strict && svt_path.is_none() {
+        bail!("--strict requires --svt");
+    }
     let fa = load_fp(fp_a_path)?;
     let fb = load_fp(fp_b_path)?;
     let faa = match fa_a_path {
@@ -690,46 +709,56 @@ pub fn svt_compare(
         }
     }
     if let Some(csv) = cafd_csv {
-        let ids: HashSet<String> = csv
+        let ids: BTreeSet<String> = csv
             .split(',')
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(zfill8_upper)
             .collect();
-        let filtered: Vec<_> = targets
-            .iter()
-            .filter(|t| ids.contains(&t.1))
-            .cloned()
-            .collect();
-        if filtered.is_empty() {
-            let mut sorted_ids: Vec<String> = ids.into_iter().collect();
-            sorted_ids.sort();
-            targets = sorted_ids.into_iter().map(|i| (None, i, None)).collect();
-        } else {
-            targets = filtered;
+        targets.retain(|t| ids.contains(&t.1));
+        if strict {
+            let absent: Vec<&str> = ids
+                .iter()
+                .filter(|i| !targets.iter().any(|t| t.1 == **i))
+                .map(String::as_str)
+                .collect();
+            if !absent.is_empty() {
+                bail!("Requested CAFD(s) not in SVT: {}", absent.join(", "));
+            }
+        } else if targets.is_empty() {
+            targets = ids.into_iter().map(|i| (None, i, None)).collect();
         }
     }
     if targets.is_empty() {
+        if svt_path.is_some() {
+            bail!("No CAFD targets in SVT");
+        }
         bail!("give --svt and/or --cafd");
+    }
+    if strict {
+        let mut missing = BTreeSet::new();
+        for (_ecu, cid, ver) in &targets {
+            let ver = ver.as_deref().unwrap_or("");
+            if !has_version(con, cid, ver)? {
+                missing.insert(format!("{cid}_{ver}"));
+            }
+        }
+        if !missing.is_empty() {
+            let missing: Vec<String> = missing.into_iter().collect();
+            bail!("Exact CAFD version(s) not in DB: {}", missing.join(", "));
+        }
     }
 
     let mut total = 0usize;
     let mut rule_stmt = con.prepare(
-        "SELECT r.readable FROM val v JOIN func f ON f.pk=v.func_pk JOIN cafd c ON c.pk=f.cafd_pk \
-         LEFT JOIN rule r ON r.id=v.rule_id \
-         WHERE c.cafd_id=? AND c.version=? AND f.name=? AND v.idx=?",
+        "SELECT r.readable FROM val v LEFT JOIN rule r ON r.id=v.rule_id \
+         WHERE v.func_pk=? AND v.idx=?",
     )?;
 
     for (ecu, cid, ver_opt) in targets {
-        let have = if let Some(ref ver) = ver_opt {
-            con.query_row(
-                "SELECT 1 FROM cafd WHERE cafd_id=? AND version=?",
-                params![cid, ver],
-                |_| Ok(true),
-            )
-            .unwrap_or(false)
-        } else {
-            false
+        let have = match ver_opt.as_deref() {
+            Some(ver) => has_version(con, &cid, ver)?,
+            None => false,
         };
         let v = if have {
             ver_opt.clone()
@@ -745,30 +774,33 @@ pub fn svt_compare(
             continue;
         };
 
-        let funcs: Vec<(i64, String, String, Option<String>)> = {
+        let funcs: Vec<ComparedFunc> = {
             let mut stmt = con.prepare(
-                "SELECT f.pk, f.address, f.name, f.hint FROM func f JOIN cafd c ON c.pk=f.cafd_pk \
+                "SELECT f.pk, f.address, f.start, f.end, f.mask, f.name \
+                 FROM func f JOIN cafd c ON c.pk=f.cafd_pk \
                  WHERE c.cafd_id=? AND c.version=? ORDER BY f.pk",
             )?;
             let res = stmt
                 .query_map(params![cid, v], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                        r.get::<_, Option<String>>(3)?,
-                    ))
+                    Ok(ComparedFunc {
+                        pk: r.get(0)?,
+                        address: r.get(1)?,
+                        start: r.get(2)?,
+                        end: r.get(3)?,
+                        mask: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                        name: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                    })
                 })?
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             res
         };
 
         let mut rows = Vec::new();
-        for (fpk, addr, name, hint) in funcs {
-            let pa = predict(con, fpk, &fa, faa.as_ref())?;
-            let pb = predict(con, fpk, &fb, fab.as_ref())?;
+        for f in funcs {
+            let pa = predict(con, f.pk, &fa, faa.as_ref())?;
+            let pb = predict(con, f.pk, &fb, fab.as_ref())?;
             if pa.hex != pb.hex {
-                rows.push((addr, name, hint, pa, pb));
+                rows.push((f, pa, pb));
             }
         }
         if !rows.is_empty() {
@@ -785,31 +817,30 @@ pub fn svt_compare(
                 ecu.as_deref().unwrap_or(""),
                 rows.len()
             ));
-            for (_addr, name, _hint, pa, pb) in &rows {
-                let mut fmt_side = |p: &Prediction| -> String {
-                    let r: Option<String> = p.idx.and_then(|idx| {
-                        rule_stmt
-                            .query_row(params![cid, v, name, idx], |row| {
-                                row.get::<_, Option<String>>(0)
-                            })
-                            .ok()
+            for (f, pa, pb) in &rows {
+                out(&format!(
+                    "  {}[{}:{}] mask {}  {}",
+                    f.address, f.start, f.end, f.mask, f.name
+                ));
+                for (side, p) in [("A", pa), ("B", pb)] {
+                    // stored labels are simplified for the build context; show the full rule here instead, looked
+                    // up by function: several fields of a CAFD can share a name (UNBELEGT)
+                    let rule: Option<String> = match p.idx {
+                        Some(idx) => rule_stmt
+                            .query_row(params![f.pk, idx], |r| r.get::<_, Option<String>>(0))
+                            .optional()?
                             .flatten()
-                    });
+                            .filter(|s| !s.is_empty()),
+                        None => None,
+                    };
+                    let hex = p.hex.as_deref().filter(|s| !s.is_empty()).unwrap_or("?");
                     let tag = match p.idx {
                         Some(i) => format!("wert_{:02}", i + 1),
                         None => "?".to_string(),
                     };
-                    let rule_str = r.as_deref().filter(|s| !s.is_empty()).unwrap_or("default");
-                    format!("{tag} ({}) :: {rule_str}", p.how)
-                };
-                out(&format!(
-                    "  {name:<24} A={} {}\n  {:<24} B={} {}",
-                    trim_hex(pa.hex.as_deref(), 16),
-                    fmt_side(pa),
-                    "",
-                    trim_hex(pb.hex.as_deref(), 16),
-                    fmt_side(pb)
-                ));
+                    let detail = rule.map(|r| format!(" :: {r}")).unwrap_or_default();
+                    out(&format!("    {side}={hex} {tag} ({}){detail}", p.how));
+                }
             }
             total += rows.len();
         }

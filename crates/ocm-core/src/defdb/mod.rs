@@ -1389,10 +1389,186 @@ mod tests {
             None,
             None,
             Some("000017BE"),
+            false,
             &mut |l| cmp_lines.push(l.to_string()),
         )
         .unwrap();
         assert_eq!(diffs, 1);
+    }
+
+    // Ported from tests/test_defdb_compare.py (v3-testing): what `compare` reports, and --strict. The CAFD, vehicles
+    // and SVTs are made up.
+    const CMP_CID: &str = "00000ABC";
+    const CMP_OLD: &str = "001_000_000";
+    const CMP_NEW: &str = "002_000_000";
+    const CMP_LONG: &str = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"; // 24 bytes: used to be cut to 16 digits
+
+    fn compare_db() -> Connection {
+        let rule = |crit: i64| format!(r#"boolean(//cat[@val<"128"][crit[@val={crit}]])"#);
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch(SCHEMA).unwrap();
+        for (id, crit, readable) in [(1, 10, "SA111"), (2, 20, "SA222")] {
+            con.execute(
+                "INSERT INTO rule(id,raw,readable) VALUES(?,?,?)",
+                params![id, rule(crit), readable],
+            )
+            .unwrap();
+        }
+        for (pk, main, ver) in [(1i64, 1i64, CMP_OLD), (2, 2, CMP_NEW)] {
+            con.execute(
+                "INSERT INTO cafd(pk,cafd_id,main,sub,patch,version) VALUES(?,?,?,0,0,?)",
+                params![pk, CMP_CID, main, ver],
+            )
+            .unwrap();
+            con.execute(
+                "INSERT INTO datagroup(pk,cafd_pk,address,name) VALUES(?,?,'3000','Group')",
+                params![pk, pk],
+            )
+            .unwrap();
+            // two fields with the same name but different rules, and a long data field
+            let fields = [
+                ("MODE", 0i64, 0i64, "00000001b", "01", 1i64),
+                ("MODE", 1, 1, "11110000b", "02", 2),
+                ("TABLE", 2, 25, "11111111b", CMP_LONG, 2),
+            ];
+            for (i, (name, start, end, mask, value, rule_id)) in fields.into_iter().enumerate() {
+                let f = pk * 10 + i as i64;
+                con.execute(
+                    "INSERT INTO func(pk,cafd_pk,dg_pk,address,idx,start,end,mask,name) \
+                     VALUES(?,?,?,'3000',?,?,?,?,?)",
+                    params![f, pk, pk, i as i64, start, end, mask, name],
+                )
+                .unwrap();
+                con.execute(
+                    "INSERT INTO val(func_pk,idx,hex,is_default,rule_id) VALUES(?,0,?,0,?)",
+                    params![f, value, rule_id],
+                )
+                .unwrap();
+                con.execute(
+                    "INSERT INTO val(func_pk,idx,hex,is_default) VALUES(?,1,?,1)",
+                    params![f, "00".repeat((end - start + 1) as usize)],
+                )
+                .unwrap();
+            }
+        }
+        con
+    }
+
+    /// `compare` of vehicle A (has the option behind rule 2) and B (has neither) -> (report lines, result).
+    /// `svt`: the CAFDs of an SVT to pass along.
+    fn compare(
+        svt: Option<&[(&str, &str)]>,
+        cafd: Option<&str>,
+        strict: bool,
+    ) -> (Vec<String>, anyhow::Result<usize>) {
+        let tmp = TempDir::new().unwrap();
+        let (a, b, s) = (
+            tmp.path().join("a.xml"),
+            tmp.path().join("b.xml"),
+            tmp.path().join("svt.xml"),
+        );
+        fs::write(&a, r#"<fp><cat val="1"><crit val="20"/></cat></fp>"#).unwrap();
+        fs::write(&b, r#"<fp><cat val="1"></cat></fp>"#).unwrap();
+        if let Some(cafds) = svt {
+            let parts: String = cafds
+                .iter()
+                .map(|(cid, ver)| {
+                    let v: Vec<u32> = ver.split('_').map(|x| x.parse().unwrap()).collect();
+                    format!(
+                        "<partIdentification><processClass>CAFD</processClass><id>{cid}</id>\
+                         <mainVersion>{}</mainVersion><subVersion>{}</subVersion>\
+                         <patchVersion>{}</patchVersion></partIdentification>",
+                        v[0], v[1], v[2]
+                    )
+                })
+                .collect();
+            let xml = format!(
+                r#"<svt xmlns="http://bmw.com/2005/psdz.data.svt"><ecu baseVariant="TEST">{parts}</ecu></svt>"#
+            );
+            fs::write(&s, xml).unwrap();
+        }
+        let mut lines = Vec::new();
+        let res = svt_compare(
+            &compare_db(),
+            &a,
+            &b,
+            None,
+            None,
+            svt.map(|_| s.as_path()),
+            cafd,
+            strict,
+            &mut |l| lines.extend(l.lines().map(str::to_string)),
+        );
+        (lines, res)
+    }
+
+    fn compare_error(svt: Option<&[(&str, &str)]>, cafd: Option<&str>, strict: bool) -> String {
+        let (lines, res) = compare(svt, cafd, strict);
+        assert!(lines.is_empty(), "no partial report before an error: {lines:?}");
+        res.unwrap_err().to_string()
+    }
+
+    /// The rule used to be looked up by field name, so the second MODE showed the first one's rule (SA111).
+    #[test]
+    fn compare_shows_each_fields_own_rule_and_full_values() {
+        let (lines, res) = compare(Some(&[(CMP_CID, CMP_NEW)]), None, false);
+        assert_eq!(res.unwrap(), 2);
+        let i = lines
+            .iter()
+            .position(|l| l == "  3000[1:1] mask 11110000b  MODE")
+            .unwrap_or_else(|| panic!("{lines:?}"));
+        assert_eq!(lines[i + 1], "    A=02 wert_01 (rule) :: SA222");
+        assert_eq!(lines[i + 2], "    B=00 wert_02 (default)");
+        assert!(!lines.iter().any(|l| l.contains("SA111")));
+        assert!(!lines.iter().any(|l| l.contains("3000[0:0]"))); // the first MODE is coded the same in both
+        assert!(lines.contains(&format!("    A={CMP_LONG} wert_01 (rule) :: SA222")));
+        assert!(lines.last().unwrap().starts_with("2 functions differ between A ("));
+    }
+
+    #[test]
+    fn compare_without_strict_falls_back_to_the_latest_version() {
+        let (lines, res) = compare(Some(&[(CMP_CID, "001_000_005")]), None, false);
+        assert_eq!(res.unwrap(), 2);
+        assert!(lines.contains(&format!(
+            "== TEST CAFD_{CMP_CID}_{CMP_NEW} (SVT version 001_000_005 not in DB, using latest): 2 functions differ"
+        )));
+
+        // --cafd alone, and a --cafd the SVT doesn't have
+        for svt in [None, Some(&[("00000DEF", CMP_OLD)][..])] {
+            let (lines, res) = compare(svt, Some("abc"), false);
+            assert_eq!(res.unwrap(), 2);
+            assert!(lines.contains(&format!("==  CAFD_{CMP_CID}_{CMP_NEW}: 2 functions differ")));
+        }
+    }
+
+    #[test]
+    fn compare_strict_uses_exact_versions_only() {
+        let (lines, res) = compare(Some(&[(CMP_CID, CMP_OLD)]), None, true);
+        assert_eq!(res.unwrap(), 2);
+        assert!(lines.contains(&format!("== TEST CAFD_{CMP_CID}_{CMP_OLD}: 2 functions differ")));
+
+        // refused before the version that is there gets reported
+        let svt = [(CMP_CID, CMP_NEW), ("00000DEF", CMP_OLD), (CMP_CID, "001_000_005")];
+        assert_eq!(
+            compare_error(Some(&svt), None, true),
+            format!("Exact CAFD version(s) not in DB: {CMP_CID}_001_000_005, 00000DEF_{CMP_OLD}")
+        );
+
+        // only the requested CAFDs have to be in the DB
+        let svt = [(CMP_CID, CMP_NEW), ("00000DEF", CMP_OLD)];
+        assert_eq!(compare(Some(&svt), Some(CMP_CID), true).1.unwrap(), 2);
+    }
+
+    #[test]
+    fn compare_refuses_missing_targets() {
+        let svt = [(CMP_CID, CMP_NEW)];
+        assert_eq!(
+            compare_error(Some(&svt), Some("00000ABC, def"), true),
+            "Requested CAFD(s) not in SVT: 00000DEF"
+        );
+        assert_eq!(compare_error(None, Some(CMP_CID), true), "--strict requires --svt");
+        assert_eq!(compare_error(Some(&[]), None, false), "No CAFD targets in SVT");
+        assert_eq!(compare_error(None, None, false), "give --svt and/or --cafd");
     }
 
     #[test]

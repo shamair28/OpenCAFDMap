@@ -368,10 +368,15 @@ pub enum DefdbCmd {
         fa: Option<PathBuf>,
         #[arg(long)]
         fa2: Option<PathBuf>,
+        /// SVT whose exact CAFD versions to compare
         #[arg(long)]
         svt: Option<PathBuf>,
+        /// Comma-separated CAFD ids: limits --svt, or used alone with the latest versions
         #[arg(long)]
         cafd: Option<String>,
+        /// Fail if a CAFD version of the SVT isn't in the DB, instead of comparing the latest one
+        #[arg(long, requires = "svt")]
+        strict: bool,
     },
 }
 
@@ -1406,6 +1411,7 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
                     fa2,
                     svt,
                     cafd,
+                    strict,
                 } => {
                     let con = query::open_ro(&db_path)?;
                     query::svt_compare(
@@ -1416,6 +1422,7 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
                         fa2.as_deref(),
                         svt.as_deref(),
                         cafd.as_deref(),
+                        strict,
                         &mut |line| println!("{line}"),
                     )?;
                     Ok(0)
@@ -1462,6 +1469,27 @@ mod tests {
             cli2.command,
             Some(Command::RuntimeDefs { ref files, .. }) if files.len() == 1
         ));
+    }
+
+    #[test]
+    fn parse_defdb_compare_strict_needs_an_svt() {
+        let base = ["OpenLauncher", "defdb", "compare", "--fp", "a.xml", "--fp2", "b.xml"];
+        let parse = |more: &[&str]| Cli::try_parse_from(base.iter().chain(more));
+        for (more, want) in [
+            (&["--svt", "svt.xml"][..], false),
+            (&["--svt", "svt.xml", "--strict"][..], true),
+        ] {
+            match parse(more).unwrap().command {
+                Some(Command::Defdb {
+                    cmd: DefdbCmd::Compare { strict, .. },
+                    ..
+                }) => assert_eq!(strict, want),
+                other => panic!("unexpected: {other:?}"),
+            }
+        }
+        let err = parse(&["--cafd", "00000ABC", "--strict"]).unwrap_err();
+        assert_eq!(err.exit_code(), 2);
+        assert!(err.to_string().contains("--svt"), "{err}");
     }
 
     #[test]
