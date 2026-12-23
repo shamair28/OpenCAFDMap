@@ -1,6 +1,6 @@
 {
- "version": "2026.12.23.1",
- "date": "2026-12-23T21:18:28Z",
+ "version": "2026.12.23.2",
+ "date": "2026-12-23T23:32:10Z",
  "files": {
   "data/contexts/G20_LCI_ECE_320i_11FF.xml": "f621bfff2f28901354255ca0aa8813ae2d19cf7c1374d978c8b16aa5b2cfe5ee",
   "data/contexts/G20_LCI_US_330ixDrive_89FF.xml": "3bd5e3d83ecbd0503f18f3c57680cf1643e38f1bf9341c0bed12877df973592a",
@@ -926,7 +926,7 @@
   "definitions/untrimmed/transferred/0000430A.tsv.gz": "d209a30193a302766debc4d80bf9e45531eefe6b3ce0735f84d14c3d8def18ab",
   "definitions/untrimmed/transferred/0000430B.tsv.gz": "66d661d08331473dcc16add5fedbbe16d4cc251300cd00cd4176f77b72135adb",
   "definitions/untrimmed/transferred/00004360.tsv.gz": "ae41bc52ed201c81ad5969f7477d1b900849dbec071f89d182e674333a7f43c1",
-  "definitions/untrimmed/transferred/000043AF.tsv.gz": "1765b03f66ce4671d6885cf86faf237e7d7373f1486a2add27e4185bfc8021cf",
+  "definitions/untrimmed/transferred/000043AF.tsv.gz": "b0b9bab2b7d50c3b698486eeeb7c9a63b2aac7744d9ca49724d7f78383320d20",
   "definitions/untrimmed/transferred/000044BE.tsv.gz": "8e5e88b850231d6bd176f9cf0758da21fa022a2a30fc3d2aee35c82c26fae6d5",
   "definitions/untrimmed/transferred/000044D6.tsv.gz": "b94716cbb99cbc46d0c457c13869b9c4f59fa064d03f4025ccbe958930290f36",
   "definitions/untrimmed/transferred/000044ED.tsv.gz": "3be0e286bee54ae46066ec796bc697f75dc84a0023ceb9695b92d70122a036b7",
