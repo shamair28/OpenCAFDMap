@@ -9,6 +9,7 @@ pub mod rules;
 pub mod self_update;
 pub mod targets;
 pub mod untrimmed;
+pub mod untrimmed_chain;
 pub mod updater;
 pub mod versions;
 pub mod xmlattr;

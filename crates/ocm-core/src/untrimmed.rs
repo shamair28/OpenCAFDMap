@@ -29,8 +29,11 @@ pub use crate::constants::{
 /// Maximum number of value codes for a function to be treated as a flag / reserved bit.
 pub const FLAG_CODES: usize = 2;
 
-/// A value code the package knows but no list names (`untrimmed_chain.py`); not in the compatibility pack.
+/// A value code the package knows but no list names (`untrimmed chain`); not in the compatibility pack.
 pub const UNKNOWN_VALUE: &str = "?";
+
+/// Function / group names that identify a SYSTEM datagroup, never a setting.
+pub const SYSTEM_NAMES: [&str; 3] = ["TL_ID", "CAF_ID", "SIGNATURE"];
 
 /// Minimum share of evidence functions that must fit a candidate layout for `realign()`.
 pub const REF_FIT: f64 = 0.95;
@@ -1089,6 +1092,11 @@ fn not_a_name_re() -> &'static Regex {
     })
 }
 
+/// Does this name only say that the field is unused (UNBELEGT, RESERVED, ...)?
+pub fn is_not_a_name(name: &str) -> bool {
+    not_a_name_re().is_match(name)
+}
+
 /// Field shape `(extra_bytes, mask_bit_count)`.
 pub fn shape(st: i64, en: i64, mask: &str) -> (i64, usize) {
     (
@@ -1326,7 +1334,7 @@ pub fn compat_cid(root: &Path, cid: &str) -> Result<usize> {
             if o.group_name.as_deref().is_none_or(str::is_empty) {
                 o.group_name = e.group_name.clone();
             }
-            // A value no list names is a "?" row (ocm/untrimmed_chain.py on v3-testing), which those launchers have no
+            // A value no list names is a "?" row (untrimmed_chain.rs), which those launchers have no
             // use for, and a field with nothing but such values stays out (they can't mark it as unverified).
             let field = |k: &ValueKey| (k.0, k.1, k.2.clone());
             let named: HashSet<FieldKey> = e
@@ -1926,7 +1934,6 @@ pub fn realign_cid_one_fn(
     // 000043AF Lmm1 016_020_000). Only fields longer than one byte (data tables): a one-byte value such as 00 matches
     // any setting, and a reused address then borrowed another group's names (00003860 3002-3004 got TL_ID / CAF_ID /
     // SIGNATURE). apply_transferred and the agent take a packaged layout's name in such a group.
-    const SYSTEM_NAMES: [&str; 3] = ["TL_ID", "CAF_ID", "SIGNATURE"];
     type OneFnCand = (String, Vec<(String, String)>, String);
     let mut cand: BTreeMap<(String, String), BTreeSet<OneFnCand>> = BTreeMap::new();
     if !one_fn.is_empty() {

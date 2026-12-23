@@ -22,6 +22,7 @@ use ocm_core::esys;
 use ocm_core::manifest;
 use ocm_core::self_update;
 use ocm_core::untrimmed;
+use ocm_core::untrimmed_chain;
 use ocm_core::updater;
 
 /// OpenLauncher native CLI & GUI launcher.
@@ -263,6 +264,22 @@ pub enum UntrimmedCmd {
         /// Optional comma-separated CAFD ids to limit realignment
         #[arg(long)]
         ids: Option<String>,
+    },
+    /// After realign: follow every field from version to version and add the names realign can't reach (then run vet)
+    Chain {
+        /// The definitions/untrimmed folder as it ships today: no name in it gets lost
+        shipped: PathBuf,
+        /// Definition DBs that hold every version of the CAFD ids
+        #[arg(required = true)]
+        dbs: Vec<PathBuf>,
+        /// Optional comma-separated CAFD ids to limit it to
+        #[arg(long)]
+        ids: Option<String>,
+    },
+    /// Compare the names the chain would give with BMW's own names (writes nothing)
+    ChainScore {
+        #[arg(required = true)]
+        dbs: Vec<PathBuf>,
     },
     /// Re-vet transferred names against BMW's own untrimmed packages
     Vet { ids: Vec<String> },
@@ -1353,6 +1370,20 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
             UntrimmedCmd::Realign { dbs, ids } => {
                 let id_set = ids.as_deref().map(parse_id_csv).filter(|s| !s.is_empty());
                 untrimmed::realign(&root, &dbs, id_set.as_ref(), |line| println!("{line}"))?;
+                println!(
+                    "Now run: untrimmed chain <definitions/untrimmed as it ships today> <the same DBs>, then untrimmed vet. \
+                     realign alone leaves out every name the chain adds."
+                );
+                Ok(0)
+            }
+            UntrimmedCmd::Chain { shipped, dbs, ids } => {
+                let id_set = ids.as_deref().map(parse_id_csv).filter(|s| !s.is_empty());
+                untrimmed_chain::run(&root, &shipped, &dbs, id_set.as_ref(), |line| println!("{line}"))?;
+                println!("Now run: untrimmed vet");
+                Ok(0)
+            }
+            UntrimmedCmd::ChainScore { dbs } => {
+                untrimmed_chain::score(&root, &dbs, |line| println!("{line}"))?;
                 Ok(0)
             }
             UntrimmedCmd::Vet { ids } => {

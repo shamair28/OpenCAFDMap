@@ -4,7 +4,7 @@ This branch hosts the native Rust rewrite of OpenLauncher (replacing the Python 
 
 ## Workspace Structure
 
-- `crates/ocm-core` — Pure-Rust core library (no GUI dependencies): config, version ranges, chassis/target lookup, XPath 1.0 coding-rule parser + Quine-McCluskey minimizer, bundled SQLite definition DB build/relabel/export, untrimmed packing/realign/vet/compat, contribution checker, E-Sys launcher + standalone Nashorn 15.7 manager, BimmerCode iOS `.cod` & Android `.dat` byte-exact editor, and definitions/launcher updater.
+- `crates/ocm-core` — Pure-Rust core library (no GUI dependencies): config, version ranges, chassis/target lookup, XPath 1.0 coding-rule parser + Quine-McCluskey minimizer, bundled SQLite definition DB build/relabel/export, untrimmed packing/realign/chain/vet/compat, contribution checker, E-Sys launcher + standalone Nashorn 15.7 manager, BimmerCode iOS `.cod` & Android `.dat` byte-exact editor, and definitions/launcher updater.
 - `crates/openlauncher` — Unified native Windows executable (`OpenLauncher.exe`):
   - No arguments → OpenLauncher `eframe`/`egui` dark-theme GUI (`Home`, `Settings`, `Activity`, and the interactive **OpenLauncher Updater** window with **Stable**, **Pre-Release**, and **Source (git)** tabs).
   - `backup-editor` → BimmerCode Backup Editor 3-pane `eframe`/`egui` GUI.
