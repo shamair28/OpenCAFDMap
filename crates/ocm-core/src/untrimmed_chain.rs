@@ -53,7 +53,8 @@ const MOVED_MAX: usize = 20;
 const SISTER_MIN: usize = 10;
 const SISTER_AGREE: f64 = 0.95;
 const SISTER_SAMPLES: usize = 20;
-const SHOWN_SOURCES: [&str; 6] = ["sheet", "cheatsheet", "contributed", "legacy", "community", "local"];
+/// Not `local`: `my_names.tsv` is one person's and wins on their machine anyway, so it must not decide what gets published.
+const SHOWN_SOURCES: [&str; 5] = ["sheet", "cheatsheet", "contributed", "legacy", "community"];
 
 /// How sure a seed is; the lowest kind present in a chain decides its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -1363,6 +1364,34 @@ mod tests {
         assert!(!e.functions.contains_key(&old()[1].key));
         assert_eq!(e.functions[&old()[2].key], "C_ENABLE");
         assert_eq!(st["not used: a name is shown already"], 1);
+    }
+
+    #[test]
+    fn only_shared_names_count_as_shown() {
+        // MY_LMM1 in the maintainer's own my_names.tsv once kept Lmm1_Data's presets out of the published pack
+        let dir = std::env::temp_dir().join(format!("ocm_chain_shown_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("defs.sqlite");
+        let _ = std::fs::remove_file(&db);
+        let con = Connection::open(&db).unwrap();
+        con.execute_batch(
+            "CREATE TABLE cafd(pk INTEGER, cafd_id TEXT, version TEXT);
+             CREATE TABLE func(pk INTEGER, cafd_pk INTEGER, dg_pk INTEGER, address TEXT, idx INTEGER, start INTEGER,
+                               end INTEGER, mask TEXT, name TEXT, name_source TEXT);
+             CREATE TABLE val(func_pk INTEGER, hex TEXT, rule_id INTEGER);
+             CREATE TABLE rule(id INTEGER, raw TEXT);
+             INSERT INTO cafd VALUES(1, '000043AF', '016_020_000');
+             INSERT INTO func VALUES(1, 1, 1, '3003', 0, 0, 0, '11111111b', 'MY_LMM1', 'local');
+             INSERT INTO func VALUES(2, 1, 1, '3003', 1, 1, 1, '11111111b', 'SHEET_NAME (?)', 'sheet');
+             INSERT INTO val VALUES(1, '0a', NULL);",
+        )
+        .unwrap();
+        drop(con);
+        let v = Versions::load("000043AF", &[db]).unwrap();
+        let shown: Vec<&BTreeSet<String>> = v.shown.values().collect();
+        assert_eq!(shown, [&BTreeSet::from(["SHEET_NAME".to_string()])]);
+        assert!(v.groups[0].funcs[0].codes.contains("0A"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
