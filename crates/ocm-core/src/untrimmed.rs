@@ -29,6 +29,9 @@ pub use crate::constants::{
 /// Maximum number of value codes for a function to be treated as a flag / reserved bit.
 pub const FLAG_CODES: usize = 2;
 
+/// A value code the package knows but no list names (`untrimmed_chain.py`); not in the compatibility pack.
+pub const UNKNOWN_VALUE: &str = "?";
+
 /// Minimum share of evidence functions that must fit a candidate layout for `realign()`.
 pub const REF_FIT: f64 = 0.95;
 
@@ -1323,11 +1326,30 @@ pub fn compat_cid(root: &Path, cid: &str) -> Result<usize> {
             if o.group_name.as_deref().is_none_or(str::is_empty) {
                 o.group_name = e.group_name.clone();
             }
+            // A value no list names is a "?" row (ocm/untrimmed_chain.py on v3-testing), which those launchers have no
+            // use for, and a field with nothing but such values stays out (they can't mark it as unverified).
+            let field = |k: &ValueKey| (k.0, k.1, k.2.clone());
+            let named: HashSet<FieldKey> = e
+                .values
+                .iter()
+                .filter(|(_, n)| n.as_str() != UNKNOWN_VALUE)
+                .map(|(k, _)| field(k))
+                .collect();
+            let unnamed: HashSet<FieldKey> = e
+                .values
+                .keys()
+                .map(field)
+                .filter(|k| !named.contains(k))
+                .collect();
             for (k, n) in &e.functions {
-                o.functions.entry(k.clone()).or_insert_with(|| n.clone());
+                if !unnamed.contains(k) {
+                    o.functions.entry(k.clone()).or_insert_with(|| n.clone());
+                }
             }
             for (k, n) in &e.values {
-                o.values.entry(k.clone()).or_insert_with(|| n.clone());
+                if n != UNKNOWN_VALUE {
+                    o.values.entry(k.clone()).or_insert_with(|| n.clone());
+                }
             }
         }
     }

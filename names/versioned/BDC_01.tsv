@@ -56,7 +56,7 @@
 000017BE	3070	51	51	11111111b		GROUP_0_FARBE_FES_RACE_R	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	52	52	11111111b		GROUP_0_FARBE_FES_RACE_G	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	53	53	11111111b		GROUP_0_FARBE_FES_RACE_B	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
-000017BE	3070	54	95	11111111b		AMBIENTE_FARBE_ENSEMBLE_6_LAYER_3	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
+000017BE	3070	54	95	11111111b		UNBELEGT	all-zero block, one value: E-Sys Plus's list has UNBELEGT / initwert for exactly it, unchanged since v062 (E-Sys Ultra's list says AMBIENTE_FARBE_ENSEMBLE_6_LAYER_3)	083,085
 000017BE	3070	96	96	11111111b		AMBIENTE_GELB_ANTEIL_ROT	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	97	97	11111111b		AMBIENTE_RGB_ZWISCHENWERTE	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	98	98	11111111b		AMBIENTE_RGB_LAUFLICHT_DAUER	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
@@ -74,7 +74,7 @@
 000017BE	3070	106	106	00000001b		INNENLICHT_BEI_HECKKLAPPE	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	106	106	11111110b		UNBELEGT	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	107	107	11111111b		AMBIENTE_MODUS	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
-000017BE	3070	108	122	11111111b		AMBIENTE_FARBE_FES_BASIS	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
+000017BE	3070	108	122	11111111b		UNBELEGT	all-zero block, one value: E-Sys Plus's list has UNBELEGT / initwert for exactly it, unchanged since v062 (E-Sys Ultra's list says AMBIENTE_FARBE_FES_BASIS)	083,085
 000017BE	3070	123	123	11111111b		EINSCHALTDAUER_CSM	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	124	124	01111111b		AMBIENTE_FES_ZEITKONSTANTE_AKTIV	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
 000017BE	3070	124	124	10000000b		AMBIENTE_RGB_LAUFLICHT_BEI_TUEROEFFNEN	E-Sys Ultra function list of v083 group 3070, shared by Inspelning (discussion #1); by function index	083,085
