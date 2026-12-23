@@ -49,7 +49,8 @@ LIST_MIN = 5
 LOCAL_W, LOCAL_SHIFT, LOCAL_MARGIN, LOCAL_SUPPORT = 8, 40, 8, 6
 MOVED_MAX = 20            # moved fields inside a rewritten stretch longer than this are not followed (82% right)
 SISTER_MIN, SISTER_AGREE, SISTER_SAMPLES = 10, 0.95, 20
-SHOWN_SOURCES = ("sheet", "cheatsheet", "contributed", "legacy", "community", "local")
+# not "local": my_names.tsv is one person's and wins on their machine anyway, so it must not decide what gets published
+SHOWN_SOURCES = ("sheet", "cheatsheet", "contributed", "legacy", "community")
 SURE, LOCAL, SISTER = 0, 1, 2
 
 

@@ -1,6 +1,8 @@
 """ocm/untrimmed_chain.py: following a field from version to version, and never losing a name that ships."""
 import os
+import sqlite3
 import sys
+import tempfile
 import unittest
 from collections import defaultdict
 
@@ -101,6 +103,25 @@ class Fill(unittest.TestCase):
         self.assertNotIn(OLD[1][0], out["3000", h]["F"])
         self.assertEqual(out["3000", h]["F"][OLD[2][0]], "C_ENABLE")
         self.assertEqual(st["not used: a name is shown already"], 1)
+
+    def test_only_shared_names_count_as_shown(self):
+        # MY_LMM1 in the maintainer's own my_names.tsv once kept Lmm1_Data's presets out of the published pack
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "defs.sqlite")
+            con = sqlite3.connect(db)
+            con.executescript("""
+                CREATE TABLE cafd(pk INTEGER, cafd_id TEXT, version TEXT);
+                CREATE TABLE func(pk INTEGER, cafd_pk INTEGER, dg_pk INTEGER, address TEXT, idx INTEGER, start INTEGER,
+                                  end INTEGER, mask TEXT, name TEXT, name_source TEXT);
+                CREATE TABLE val(func_pk INTEGER, hex TEXT, rule_id INTEGER);
+                CREATE TABLE rule(id INTEGER, raw TEXT);
+                INSERT INTO cafd VALUES(1, '000043AF', '016_020_000');
+                INSERT INTO func VALUES(1, 1, 1, '3003', 0, 0, 0, '11111111b', 'MY_LMM1', 'local');
+                INSERT INTO func VALUES(2, 1, 1, '3003', 1, 1, 1, '11111111b', 'SHEET_NAME (?)', 'sheet');
+                INSERT INTO val VALUES(1, '0a', NULL);""")
+            con.close()
+            v = C.Versions("000043AF", [db])
+        self.assertEqual(list(v.shown.values()), [{"SHEET_NAME"}])
 
     def test_bmw_contradicts(self):
         v = versions(OLD, NEW)
