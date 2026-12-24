@@ -99,7 +99,7 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 3. Pick your chassis in the **chassis lookup** in Settings to see its E-Sys connection target (`F020` for an F82, listed as `F20` in E-Sys). Press **Start E-Sys with Open CAFD Map**, select the target in E-Sys when connecting, and open a CAFD. The tree shows names and labels without a full build.
    - The first start reads your psdzdata's FA→FP mapping once (about 20 seconds) so option codes like `SA5AC` show up.
    - A CAFD opened for the first time shows BMW's untrimmed names straight away. Within a few seconds its full definition is built in the background (every shared name, value labels from the coding rules, your `my_names.tsv`) and the tree updates by itself. Later opens are instant.
-4. You don't need **Build definitions**: E-Sys builds each CAFD's definition when you open it, and the **BimmerCode Backup Editor** builds definitions for just the CAFDs in your backups (usually under a minute). A full build (half an hour or more) is only for the command-line search tools.
+4. You don't need **Build definitions**: E-Sys builds each CAFD's definition when you open it, and the **BimmerCode Backup Editor** builds definitions for just the CAFDs in your backups (usually under a minute). A full build (about 6 minutes for the G020 series on a fast PC, longer on others) is only for the command-line search tools.
 
 Optional settings:
 

@@ -7,7 +7,7 @@ members = [
 
 # The release tag must match (installer/build_release.py checks). Its major version is the one installs follow.
 [workspace.package]
-version = "4.0.0-beta.2"
+version = "4.0.0-beta.3"
 
 [profile.release]
 lto = "thin"

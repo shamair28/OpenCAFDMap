@@ -31,7 +31,7 @@ import javax.swing.SwingUtilities;
  * Maintainer check of the whole agent in a real E-Sys window. E-Sys is started exactly as OpenLauncher starts it, with {@code -Docm.main} set to this class,
  * which starts E-Sys itself and then works the tools through their own buttons. Nothing is saved and no car is needed: DTC talks to a pretend gateway, and
  * the FA/SVT backup goes to the folder given as {@code -Docm.datadir}. Settings: {@code -Dlive.out} (folder for results and pictures), {@code -Dlive.ncd},
- * {@code -Dlive.ncd2}, {@code -Dlive.fa}.
+ * {@code -Dlive.ncd2}, {@code -Dlive.fa}, {@code -Dlive.svt}.
  */
 public final class Live {
   private Live() { }
@@ -256,6 +256,36 @@ public final class Live {
     check(bak.list().length == 1, "reading the same FA again makes no second copy");
   }
 
+  /** an SVT read from the car: it has no VIN of its own, so the name comes from the FA that's open */
+  private static void svt(File home) throws Exception {
+    open("SVTEditor", System.getProperty("live.svt"));
+    Object[] doc = await("the SVT", 40, () -> edt(() -> {
+      Object[] d = new Object[2];
+      esys.walkModules((o, module) -> {
+        if (d[0] == null && module.equals("SVTEditor") && o instanceof com.bmw.esys.gui.AbstractTreeController
+            && ((com.bmw.esys.gui.AbstractTreeController) o).getLogic() instanceof com.bmw.esys.domain.svt.SvtLogic
+            && ((com.bmw.esys.gui.AbstractTreeController) o).getLogic().getModel() != null) {
+          d[0] = ((com.bmw.esys.gui.AbstractTreeController) o).getLogic();
+          d[1] = Esys.get(o, com.bmw.esys.gui.AbstractTreeController.class, "fileHandling");
+        }
+        return true;
+      });
+      return d[0] == null ? null : d;
+    }));
+    File bak = new File(new File(home, "SVT"), "SVTBak");
+    Thread.sleep(1500);
+    check(!bak.exists(), "no backup of an SVT from a file");
+    com.bmw.esys.domain.svt.SvtLogic logic = (com.bmw.esys.domain.svt.SvtLogic) doc[0];
+    // a new document, as after a read (E-Sys reports nothing when it's given the one it has)
+    com.bmw.esys.domain.jaxb.svt.TSVT model = new Jaxb<>(com.bmw.esys.domain.jaxb.svt.TSVT.class, new javax.xml.namespace.QName("http://bmw.com/2005/psdz.data.svt", "svt"))
+        .copy((com.bmw.esys.domain.jaxb.svt.TSVT) logic.getModel());
+    edt(() -> { logic.setModel(model); doc[1].getClass().getMethod("openRead").invoke(doc[1]); return null; });
+    String[] saved = await("the backup", 15, () -> { String[] l = bak.list((d, n) -> n.endsWith(".xml")); return l != null && l.length > 0 ? l : null; });
+    byte[] xml = Files.readAllBytes(new File(bak, saved[0]).toPath());
+    check(saved.length == 1 && saved[0].matches("[A-Z]\\w{3}_.{7}\\.xml"), "an SVT read from the vehicle is saved as " + saved[0].replaceAll("_.{7}", "_*******"));
+    check(Backup.same(xml, Files.readAllBytes(new File(System.getProperty("live.svt")).toPath())), "the backup is the same SVT (" + xml.length / 1024 + " KB)");
+  }
+
   /** puts an FA into E-Sys the way E-Sys does after reading it from a car */
   private static void readFromCar(FaHelper.Open doc, TFaList fa) throws Exception {
     edt(() -> {
@@ -346,7 +376,7 @@ public final class Live {
     }
     File home = Props.dir("datadir");
     for (Object[] part : new Object[][] { { "Cheat Sheet", (Part) Live::cheatSheet }, { "Compare NCD", (Part) Live::compare }, { "FA Helper", (Part) () -> fa(home) },
-        { "DTC", (Part) Live::dtc }, { "Vehicle profile", (Part) Live::profile } }) {
+        { "SVT backup", (Part) () -> svt(home) }, { "DTC", (Part) Live::dtc }, { "Vehicle profile", (Part) Live::profile } }) {
       say("-- " + part[0]);
       try { ((Part) part[1]).run(); } catch (Throwable e) { failed++; say("FAIL " + part[0] + ": " + Log.why(e) + (e.getCause() == null ? "" : " / " + e.getCause())); e.printStackTrace(); picture("failed-" + part[0]); }
     }

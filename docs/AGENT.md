@@ -1,6 +1,6 @@
 # The agent: how OpenLauncher works inside E-Sys
 
-Since the version after 4.0.0-beta.2, OpenLauncher's part inside E-Sys is compiled Java (`agent/`, built into `esys/openlauncher-agent.jar`, 191 KB). It replaces
+Since 4.0.0-beta.3, OpenLauncher's part inside E-Sys is compiled Java (`agent/`, built into `esys/openlauncher-agent.jar`, 191 KB). It replaces
 about 4,000 lines of JavaScript that ran on Nashorn, Java's old script engine: `bootstrap.js`, `agent.js`, `tools.js`, `cheatsheet.js`, `fahelper.js`,
 `dtc.js`, `backup.js` and `decrypt.js`.
 
@@ -89,7 +89,7 @@ nothing of BMW's is in the repository.
 Checks that need an E-Sys (maintainers; the classes are in `agent/test`):
 - `Parity`: labels a folder of decrypted CAFDs with the old script and with the agent and compares everything. Needs E-Sys 25.x, whose Java still has Nashorn.
 - `Live`: starts E-Sys with `-Docm.main=openlauncher.agent.Live` and works all the tools through their buttons: Apply, Compare NCD, FA Helper, PsdZ,
-  auto-backup, and DTC against a pretend gateway. 22 checks; nothing is saved and no car is needed.
+  auto-backup, and DTC against a pretend gateway. 25 checks; nothing is saved and no car is needed.
 
 ## What else was considered
 | Option | Why not |
