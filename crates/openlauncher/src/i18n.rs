@@ -319,8 +319,8 @@ fn lookup_zh(text: &str) -> Option<&'static str> {
         "• BimmerCode Backup Editor: when you open it or import backups, it builds definitions for only the CAFDs in your backups, usually in under a minute." => {
             "• BimmerCode 备份编辑器：打开或导入备份时，只为备份里的 CAFD 生成定义，通常不到一分钟。"
         }
-        "A full build reads every CAFD in your psdzdata for one main series and can take half an hour or more. It's only needed for the command-line search tools." => {
-            "全量生成会读取该主系列在 psdzdata 里的每个 CAFD，可能要半小时或更久。只有命令行搜索工具才需要。"
+        "A full build reads every CAFD in your psdzdata for one main series and takes about 5 minutes or more. It's only needed for the command-line search tools." => {
+            "全量生成会读取该主系列在 psdzdata 里的每个 CAFD，大约需要 5 分钟或更久。只有命令行搜索工具才需要。"
         }
         "Run a full build anyway?" => "仍然做全量生成吗？",
         "E-Sys" => "E-Sys",

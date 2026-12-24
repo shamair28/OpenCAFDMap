@@ -1300,7 +1300,7 @@ impl LauncherApp {
             "{head}\n\n{esys_line}\n\
              \u{2022} BimmerCode Backup Editor: when you open it or import backups, it builds definitions for only \
              the CAFDs in your backups, usually in under a minute.\n\n\
-             A full build reads every CAFD in your psdzdata for one main series and can take half an hour or \
+             A full build reads every CAFD in your psdzdata for one main series and takes about 5 minutes or \
              more. It's only needed for the command-line search tools.\n\n\
              Option titles: {titles}.\n\nRun a full build anyway?"
         )
