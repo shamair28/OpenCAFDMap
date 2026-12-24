@@ -147,16 +147,16 @@ The definitions version (`definitions.json`, e.g. `2026.11.09.1`) is bumped auto
 ## How the labels get into E-Sys (and why it can't conflict with other launchers)
 Open CAFD Map **only runs inside an E-Sys it starts itself**: OpenLauncher's **Start E-Sys** button, or `OpenLauncher.exe esys launch`.
 
-- It starts a **new** E-Sys process from E-Sys's own JRE, classpath and VM options, read from your E-Sys version's own `E-Sys.bat` (only the classpath, working folder, `-X`/`-D` options and main class are taken; other additions such as `-javaagent` are left out). Java's built-in JavaScript runner is the entry point. [`esys/bootstrap.js`](esys/bootstrap.js) loads [`esys/agent.js`](esys/agent.js), then calls E-Sys's normal main class.
+- It starts a **new** E-Sys process from E-Sys's own JRE, classpath and VM options, read from your E-Sys version's own `E-Sys.bat` (only the classpath, working folder, `-X`/`-D` options and main class are taken; other additions such as `-javaagent` are left out). OpenLauncher's agent (`esys\openlauncher-agent.jar`, source in [`agent/`](agent)) goes in front of E-Sys's classpath as the entry point, then calls E-Sys's normal main class. [How it works](docs/AGENT.md).
 - **Nothing is installed into E-Sys**: no edited `.bat`, jar, config file, `-javaagent` hook or environment variable. The E-Sys folder is only read. E-Sys started any other way (`E-Sys.exe`, `E-Sys.bat`, another launcher) never sees our code.
-- Both scripts **refuse to run** unless OpenLauncher's `-Docm.launcher=1` switch is present.
+- The agent **refuses to run** unless OpenLauncher's `-Docm.launcher=1` switch is present.
 - The agent only **renames tree nodes in memory** (group, function and value names). It never changes coding data, NCDs or anything E-Sys sends to the car. The only files it writes in E-Sys's data folder are the FA / SVT backups (below). If it fails to load, E-Sys starts normally without labels.
-- When you open a CAFD that has no definition file yet, the agent saves that CAFD as E-Sys loaded it to `workspace\runtime_cafd\` and runs `OpenLauncher.exe runtime-defs` on it, the same labelling code as **Build definitions**. Everything stays on your machine. **Apply names** refreshes these definitions too.
-- The agent also adds an **OpenLauncher** section to E-Sys's left navigation bar ([`esys/tools.js`](esys/tools.js), below). It's only in E-Sys started by OpenLauncher.
+- When you open a CAFD that has no definition file yet, the agent decrypts it with E-Sys's own PsdZ to `workspace\runtime_cafd\` and runs `OpenLauncher.exe runtime-defs` on it, the same labelling code as **Build definitions**. Everything stays on your machine. **Apply names** refreshes these definitions too.
+- The agent also adds an **OpenLauncher** section to E-Sys's left navigation bar (below). It's only in E-Sys started by OpenLauncher.
 
-**E-Sys versions:** tested with E-Sys 26.04 and 26.10 (Java 17), 25.10 (Java 11) and 3.35.3 (Java 8). Java 15 removed the JavaScript runner OpenLauncher uses, so the first time you start a 26.x E-Sys, OpenLauncher downloads OpenJDK's standalone one (2.4 MB, checked against its SHA-256) into `workspace\lib\nashorn\`. Labels (including definitions built on demand) work on all of them: E-Sys 3.x keeps an open CAFD in its older CAF model, which the agent recognises separately, so 25.x is handled exactly as before. The OpenLauncher section (Compare NCD, Cheat Sheet) needs the navigation bar of E-Sys 25.x and 26.x.
+**E-Sys versions:** tested with E-Sys 26.04 and 26.10 (Java 17), 25.10 (Java 11) and 3.35.3 (Java 8). Labels (including definitions built on demand) work on all of them. E-Sys 3.x keeps an open CAFD in an older model and still gets the older scripts (`esys\legacy`). The OpenLauncher section (Compare NCD, Cheat Sheet) needs the navigation bar of E-Sys 25.x and 26.x.
 
-**Other E-Sys versions** (for example 22-24) are tried rather than blocked. Labels, Compare NCD, the Cheat Sheet window and the FA/SVT backup run wherever E-Sys has what they need, and switch themselves off (with a line in `agent.log`) where it doesn't. Only Cheat Sheet **Apply**, which edits through E-Sys's FDL Editor, is held back on versions OpenLauncher wasn't tested with: tick **Try anyway** in OpenLauncher to allow it there.
+**Other E-Sys versions** (for example 22-24) are tried rather than blocked. `OpenLauncher.exe esys check-agent` tells what a version lacks. Labels, Compare NCD, the Cheat Sheet window and the FA/SVT backup run wherever E-Sys has what they need, and switch themselves off (with a line in `agent.log`) where it doesn't. Only Cheat Sheet **Apply**, which edits through E-Sys's FDL Editor, is held back on versions OpenLauncher wasn't tested with: tick **Try anyway** in OpenLauncher to allow it there.
 
 **Logs** are in `workspace\logs\`: `esys.log` (E-Sys's own output for the latest start, previous one in `esys.prev.log`; attach it to bug reports), `agent.log` (labels and tools), `runtime_defs.log` and `decrypt.log`. If E-Sys fails while starting, it closes instead of leaving the splash screen up, and OpenLauncher shows the reason.
 
@@ -235,12 +235,13 @@ The names are the heart of the project, and every name helps everyone with that 
 3. Run **Check contributions**.
 4. Open a pull request against `main`.
 
-Code changes go to a testing branch instead: `v3-testing` for the Python launcher and E-Sys scripts, `rust-test` for the Rust launcher. See [Where to send your pull request](CONTRIBUTING.md#where-to-send-your-pull-request).
+Code changes go to a testing branch instead: `v3-testing` for the Python launcher and its E-Sys scripts, `rust-test` for the Rust launcher and its agent. See [Where to send your pull request](CONTRIBUTING.md#where-to-send-your-pull-request).
 
 ## Command line
 ```
 OpenLauncher.exe pipeline build | names | check   same as OpenLauncher's buttons
 OpenLauncher.exe esys launch                      start E-Sys with Open CAFD Map
+OpenLauncher.exe esys check-agent                 does this E-Sys version have what the agent needs?
 OpenLauncher.exe runtime-defs --all               rebuild the definitions E-Sys made on demand
 OpenLauncher.exe defdb search 5AC --cafd 000043AF query the definition DB
 OpenLauncher.exe bc-tool show latest:BDC_BODY3 --group 3221
@@ -257,7 +258,8 @@ definitions\               contributed definition XMLs and cheat sheets   <- and
   community-cheatsheets\   public community cheat sheets (GPL-3.0, unchanged)
 definitions.json           definitions version + checksums (bumped by GitHub; used by the updater)
 data\                      FP criteria labels, SA option titles, ECU names, reference vehicles (contexts)
-esys\                      bootstrap.js + agent.js + tools.js + cheatsheet.js + backup.js (in E-Sys), decrypt.js (headless), test_agent.js
+esys\                      openlauncher-agent.jar: OpenLauncher's part inside E-Sys; legacy\: the scripts for E-Sys 3.x
+agent\                     the agent's Java source, tests and build.ps1 (docs\AGENT.md)
 crates\                    the Rust source: ocm-core (library), openlauncher (the program)
 ocm\                       maintainer scripts that make the data\ tables (Python)
 docs\                      Backup Editor guide, examples

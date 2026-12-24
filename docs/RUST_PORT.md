@@ -4,11 +4,12 @@ This branch hosts the native Rust rewrite of OpenLauncher (replacing the Python 
 
 ## Workspace Structure
 
-- `crates/ocm-core` — Pure-Rust core library (no GUI dependencies): config, version ranges, chassis/target lookup, XPath 1.0 coding-rule parser + Quine-McCluskey minimizer, bundled SQLite definition DB build/relabel/export, untrimmed packing/realign/chain/vet/compat, contribution checker, E-Sys launcher + standalone Nashorn 15.7 manager, BimmerCode iOS `.cod` & Android `.dat` byte-exact editor, and definitions/launcher updater.
+- `crates/ocm-core` — Pure-Rust core library (no GUI dependencies): config, version ranges, chassis/target lookup, XPath 1.0 coding-rule parser + Quine-McCluskey minimizer, bundled SQLite definition DB build/relabel/export, untrimmed packing/realign/chain/vet/compat, contribution checker, E-Sys launcher, BimmerCode iOS `.cod` & Android `.dat` byte-exact editor, and definitions/launcher updater.
+- `agent` — OpenLauncher's part inside E-Sys, in Java ([AGENT.md](AGENT.md)). The built jar is committed; `cargo build` needs no Java.
 - `crates/openlauncher` — Unified native Windows executable (`OpenLauncher.exe`):
   - No arguments → OpenLauncher `eframe`/`egui` dark-theme GUI (`Home`, `Settings`, `Activity`, and the interactive **OpenLauncher Updater** window with **Stable**, **Pre-Release**, and **Source (git)** tabs).
   - `backup-editor` → BimmerCode Backup Editor 3-pane `eframe`/`egui` GUI.
-  - `runtime-defs <cafd.xml.gz>... | --all | --prepare` → On-demand definition builder invoked by `esys/agent.js` and `esys/tools.js`.
+  - `runtime-defs <cafd.xml.gz>... | --all | --prepare` → On-demand definition builder invoked by the agent.
   - Full CLI subcommands: `pipeline`, `esys`, `build-defdb`, `export-defs`, `cheat-import`, `check-names`, `defs-manifest`, `updater`, `untrimmed`, `bc-tool`, `cod-import`, `defdb`.
 - `ocm/fa_tables.py` & `ocm/dtc_tables.py` — Standalone maintainer-only ISTA/KIS table generators (retained in Python for now; guarded by `tests/test_dtc_tables.py`).
 
@@ -32,12 +33,10 @@ Copy-Item target\release\OpenLauncher.exe .\OpenLauncher.exe
 
 `OpenLauncher.exe` automatically detects the repository/install root from its own executable path (both when run directly from `<root>\OpenLauncher.exe` and when run from `target\release\OpenLauncher.exe`).
 
-## E-Sys Agent Integration
+## The agent inside E-Sys
 
-All JVM-side Nashorn scripts (`esys/*.js`) remain JavaScript. OpenLauncher passes two additional JVM properties alongside the existing `-Docm.*` set:
-
-- `-Docm.exe=<path\to\OpenLauncher.exe>` — Used by `esys/agent.js` and `esys/tools.js` to invoke `OpenLauncher.exe runtime-defs ...` (falling back to `-Docm.python` + `-Docm.tools` when absent).
-- `-Docm.root=<install root>` — Used by `esys/tools.js` to locate `data\fa\` and `data\dtc\`.
+`agent/` (Java) → `esys/openlauncher-agent.jar`. It replaced the Nashorn scripts on this branch; how it works, how to build and test it, and how to support
+another E-Sys version: [AGENT.md](AGENT.md). `esys/legacy` has the scripts E-Sys 3.x (Java 8) still uses.
 
 ## Branch & Updater Notes
 

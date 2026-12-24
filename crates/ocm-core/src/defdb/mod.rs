@@ -1183,7 +1183,7 @@ mod tests {
         export_db(&paths, &exp_args, &mut |_| {}).unwrap();
 
         // On-demand build
-        run_runtime_defs(root, &[], true, false, Some("G020"), None, &mut |_| {}).unwrap();
+        run_runtime_defs(root, &[], true, false, Some("G020"), None, None, &mut |_| {}).unwrap();
 
         let full_bytes = fs::read(full_out.join("CAFD_000017BE_001_002_003.xml")).unwrap();
         let od_bytes = fs::read(paths.generated.join("CAFD_000017BE_001_002_003.xml")).unwrap();
@@ -1324,7 +1324,7 @@ mod tests {
         assert!(!needs_refresh(&p01));
     }
 
-    /// Build definitions keeps what decrypt.js decrypted when only some files failed (exit 3); other failures stop.
+    /// Build definitions keeps what was decrypted when only some files failed (exit 3); other failures stop.
     /// Mirrors tests/test_decrypt_exit.py.
     #[test]
     fn decrypt_exit_codes() {

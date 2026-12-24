@@ -25,16 +25,34 @@ use super::schema;
 use super::BuildArgs;
 
 /// Decrypt only the configured series' FA->FP mapping (`fafp_<series>.xml`) if it does not
-/// exist yet, using `decrypt.js` with `limit=0` and filter `"-"` into a throw-away directory.
+/// exist yet, using E-Sys's PsdZ with `limit=0` and filter `"-"` into a throw-away directory.
+/// `ready`: the mapping, already decrypted by the agent in the E-Sys that's running (it saves starting PsdZ a second
+/// time, which takes about 12 seconds); the file is moved into place.
 /// Returns `true` when this call made it.
-pub fn ensure_fafp(paths: &Paths, out: &mut impl FnMut(&str)) -> Result<bool> {
-    if paths.fafp.exists() || paths.cfg.esys_dir.is_empty() {
+pub fn ensure_fafp(
+    paths: &Paths,
+    ready: Option<&Path>,
+    out: &mut impl FnMut(&str),
+) -> Result<bool> {
+    if paths.fafp.exists() {
+        if let Some(r) = ready {
+            let _ = fs::remove_file(r);
+        }
+        return Ok(false);
+    }
+    if let Some(r) = ready {
+        if let Some(dir) = paths.fafp.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::rename(r, &paths.fafp)?;
+        return Ok(true);
+    }
+    if paths.cfg.esys_dir.is_empty() {
         return Ok(false);
     }
     fs::create_dir_all(&paths.logs)?;
     let tmp = paths.workspace.join("cafd_cache").join("_fafp_only");
     out("Reading the FA->FP mapping from your psdzdata (once)...");
-    let script = paths.esys_scripts.join("decrypt.js");
     let args = vec![
         tmp.to_string_lossy().into_owned(),
         paths.cfg.series.clone(),
@@ -43,7 +61,7 @@ pub fn ensure_fafp(paths: &Paths, out: &mut impl FnMut(&str)) -> Result<bool> {
         "-".to_string(),
     ];
     let log_path = paths.logs.join("decrypt.log");
-    let _ = esys::run_script(paths, &script, &args, Some(&log_path), |line| out(line))?;
+    let _ = esys::decrypt(paths, &args, Some(&log_path), |line| out(line))?;
     let _ = fs::remove_dir_all(&tmp);
     Ok(paths.fafp.exists())
 }
@@ -175,7 +193,7 @@ fn norm_abs_path(p: &Path) -> String {
     }
 }
 
-/// CLI entrypoint logic for `runtime_defs` (`<files...>`, `--all`, `--prepare`, `--series`, `--esys-dir`).
+/// CLI entrypoint logic for `runtime_defs` (`<files...>`, `--all`, `--prepare`, `--series`, `--esys-dir`, `--mapping`).
 pub fn run_runtime_defs(
     root: &Path,
     files: &[PathBuf],
@@ -183,6 +201,7 @@ pub fn run_runtime_defs(
     prepare: bool,
     series_opt: Option<&str>,
     esys_dir_opt: Option<&str>,
+    mapping: Option<&Path>,
     out: &mut impl FnMut(&str),
 ) -> Result<()> {
     let mut cfg = config::load(root)?;
@@ -206,9 +225,9 @@ pub fn run_runtime_defs(
     let t0 = Instant::now();
     let fp_path = paths.generated.join(format!("FP_{}.xml", args.series));
     if prepare {
-        if ensure_fafp(&paths, out)? {
+        if ensure_fafp(&paths, mapping, out)? {
             // The mapping didn't exist until now: what was made without it has no option codes in its labels
-            // (e.g. decrypt.js couldn't save it in an install path with a space). Remake the FP labels and the
+            // (e.g. it couldn't be saved in an install path with a space). Remake the FP labels and the
             // definitions E-Sys made on demand, before E-Sys starts. Same as runtime_defs.py.
             if fp_path.exists() {
                 fs::remove_file(&fp_path)?;

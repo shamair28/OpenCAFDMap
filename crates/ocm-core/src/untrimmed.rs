@@ -107,7 +107,7 @@ pub fn byindex_dir(root: &Path) -> PathBuf {
 
 // ------------------------------------------------------------------ helpers & hashing
 
-/// Normalise a bitmask string identically to `ocm/untrimmed.py::norm_mask` and `agent.js`.
+/// Normalise a bitmask string identically to `ocm/untrimmed.py::norm_mask` and the agent (`Text.normMask`).
 ///
 /// - `[01]+b` (case-insensitive) -> lowercase
 /// - 1-2 hex digits -> 8-bit binary + `'b'` (`"FF"` -> `"11111111b"`)

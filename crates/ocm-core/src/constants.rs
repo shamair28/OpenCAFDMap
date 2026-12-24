@@ -1,7 +1,7 @@
 //! Shared Appendix C strings, name marking helpers, comment joining, and XML attribute quoting.
 //!
 //! These constants must stay byte-identical to `ocm/untrimmed.py`, `ocm/build_defdb.py`,
-//! and `esys/agent.js`.
+//! the agent (`agent/src/openlauncher/agent/Pack.java`, checked by a test below) and `esys/legacy/agent.js`.
 
 /// Suffix appended once to every function name not proven for the current CAFD version.
 pub const UNVERIFIED: &str = " (?)";
@@ -28,7 +28,7 @@ pub const VERSIONS_NOTE_PREFIX: &str =
 /// Prefix for the comment noting an alternative name from E-Sys Plus's reference.
 pub const ESYSPLUS_NAME_NOTE_PREFIX: &str = "E-Sys Plus's reference names this field ";
 
-/// Prefix of the rejection reason written by `vet()` when BMW's own name differs; parsed by `agent.js`.
+/// Prefix of the rejection reason written by `vet()` when BMW's own name differs; parsed by the agent.
 pub const DIFFERS: &str = "BMW's own name for this field in this layout is ";
 
 /// Separator joining multiple comment segments.
@@ -182,6 +182,17 @@ mod tests {
         assert_eq!(unmark("LM_VARIANTE (?)"), "LM_VARIANTE");
         assert_eq!(unmark("  LM_VARIANTE (?)  "), "LM_VARIANTE");
         assert_eq!(unmark("LM_VARIANTE"), "LM_VARIANTE");
+    }
+
+    /// The agent labels CAFDs inside E-Sys with the same notes and reads the same rejection reasons.
+    #[test]
+    fn agent_has_the_same_texts() {
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent/src/openlauncher/agent/Pack.java");
+        let src = std::fs::read_to_string(p).unwrap();
+        let java = regex::Regex::new(r#""\s*\+\s*""#).unwrap().replace_all(&src, "").into_owned();
+        for t in [UNVERIFIED, POS_NOTE, TRANSFER_NOTE, VALUES_NOTE, VERSIONS_NOTE_PREFIX, ESYSPLUS_NAME_NOTE_PREFIX, DIFFERS] {
+            assert!(java.contains(&format!("\"{t}\"")), "not in Pack.java: {t}");
+        }
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! Definition build orchestration, freshness stamp, on-demand refresh, and Backup Editor DB wiring.
 //!
 //! Direct 1:1 port of `ocm/pipeline.py` (running all build/relabel/export/cheat-import steps
-//! in-process in Rust; only `decrypt.js` runs through `esys::run_script`), plus
-//! [`ensure_backup_defs`] wiring `crate::bimmercode::ensure_defs` to `decrypt.js` + `build_full_db`.
+//! in-process in Rust; only the decryption runs in E-Sys's Java, through `esys::decrypt`), plus
+//! [`ensure_backup_defs`] wiring `crate::bimmercode::ensure_defs` to `esys::decrypt` + `build_full_db`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -204,28 +204,27 @@ pub fn needs_refresh(paths: &Paths) -> bool {
             || !stale_series(paths).is_empty())
 }
 
-/// Decrypt all CAFDs + FA->FP mapping for the configured series via headless `decrypt.js`.
+/// Decrypt all CAFDs + FA->FP mapping for the configured series with E-Sys's own PsdZ.
 pub fn decrypt(paths: &Paths, out: &mut impl FnMut(&str)) -> Result<()> {
     out(&format!(
         "== Decrypting {} CAFDs from your psdzdata with E-Sys's PsdZ (first run: can take a while)",
         paths.cfg.series
     ));
     fs::create_dir_all(&paths.logs)?;
-    let script = paths.esys_scripts.join("decrypt.js");
     let log_path = paths.logs.join("decrypt.log");
     let args = vec![
         paths.cache.to_string_lossy().into_owned(),
         paths.cfg.series.clone(),
         paths.fafp.to_string_lossy().into_owned(),
     ];
-    let rc = esys::run_script(paths, &script, &args, Some(&log_path), |line| out(line))?;
+    let rc = esys::decrypt(paths, &args, Some(&log_path), |line| out(line))?;
     if let Some(note) = decrypt_outcome(rc, &log_path)? {
         out(&note);
     }
     Ok(())
 }
 
-/// What a `decrypt.js` exit code means for the step: `Ok(None)` all decrypted, `Ok(Some(note))` some files failed
+/// What the decryption's exit code means for the step: `Ok(None)` all decrypted, `Ok(Some(note))` some files failed
 /// but the rest was written (keep going, the next run retries them), `Err` the run itself failed.
 pub fn decrypt_outcome(rc: i32, log_path: &Path) -> Result<Option<String>> {
     match rc {
@@ -492,7 +491,7 @@ pub fn relabel_on_demand(
                 fs::remove_file(&fp)?;
             }
         }
-        runtime_defs::run_runtime_defs(&paths.root, &[], true, false, Some(s), None, out)?;
+        runtime_defs::run_runtime_defs(&paths.root, &[], true, false, Some(s), None, None, out)?;
         record_series(paths, s, "on_demand")?;
     }
     Ok(())
@@ -575,7 +574,7 @@ pub fn bc_paths_from(paths: &Paths) -> BcPaths {
 }
 
 /// Ensure the Backup Editor's definition DB (`workspace\cafd_defs_backups.sqlite`) is built and
-/// up to date by wiring `bimmercode::ensure_defs` to `esys::run_script("decrypt.js")` and
+/// up to date by wiring `bimmercode::ensure_defs` to `esys::decrypt` and
 /// [`build_full_db`].
 pub fn ensure_backup_defs(
     paths: &Paths,
@@ -591,16 +590,15 @@ pub fn ensure_backup_defs(
                 .map(|(c, v)| format!("{}.caf.{v}", c.to_ascii_lowercase()))
                 .collect::<Vec<_>>()
                 .join(",");
-            let script = paths.esys_scripts.join("decrypt.js");
             let log_path = paths.logs.join("decrypt_backups.log");
-            let script_args = vec![
+            let args = vec![
                 bcache.to_string_lossy().into_owned(),
                 "ALL".to_string(),
                 String::new(),
                 "0".to_string(),
                 filter_csv,
             ];
-            let rc = esys::run_script(paths, &script, &script_args, Some(&log_path), |_| {})?;
+            let rc = esys::decrypt(paths, &args, Some(&log_path), |_| {})?;
             // some versions failed: build the others (they stay missing and are tried again next time)
             decrypt_outcome(rc, &log_path)?;
             Ok(())

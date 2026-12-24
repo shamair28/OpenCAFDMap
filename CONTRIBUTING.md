@@ -3,7 +3,7 @@
 Open CAFD Map gets better with every name someone adds. There are three ways to contribute:
 
 - **A few lines in a `names\<ECU>.tsv` file.** Best for names you found yourself, or to fix or fill in anything the untrimmed names lack. These files win over every other source; the format is below.
-- **Untrimmed names.** For decrypted CAFDs from a psdzdata old enough to still carry BMW's own names (PSdZData 54.1 and older), run `python ocm\untrimmed.py pack-caf <folder>`: they go into `definitions\untrimmed\bmw\<CAFD id>.tsv.gz` and are shown as they are. Keep the version in each file name (`cafd_<id>.caf.<version>.xml` or `<id>_<version>.xml`; `esys\decrypt.js` writes `cafd_<id>_<version>.xml.gz`, extract those first): where BMW named a field differently between versions, each version then gets its own name. For E-Sys 3.35.3 dumps (XML with every function), run `python ocm\untrimmed.py pack-dumps <folder>`: E-Sys Plus looks those names up by position in its own reference CAFDs, so they go into `definitions\untrimmed\transferred\raw\` as they are, and the maintainer's `realign` step puts them back on the right fields; they're always shown as unverified ` (?)` ([definitions/README.md](definitions/README.md#3-untrimmed-untrimmed-names)). E-Sys Plus reference reads by function index (one TSV per CAFD version, as in [discussion #9](https://github.com/shamair28/OpenCAFDMap/discussions/9)) go in with `python ocm\untrimmed.py pack-esysplus <folder>`. Dumps of every version of a CAFD help most: they show which reference each version used and which values it lacks. Packing merges by layout and never removes existing names; it also rewrites the top-level `definitions\untrimmed\<CAFD id>.tsv.gz`, the pack OpenLauncher v2 and v3.0.0 read. Open a pull request with the changed `.tsv.gz` files.
+- **Untrimmed names.** For decrypted CAFDs from a psdzdata old enough to still carry BMW's own names (PSdZData 54.1 and older), run `python ocm\untrimmed.py pack-caf <folder>`: they go into `definitions\untrimmed\bmw\<CAFD id>.tsv.gz` and are shown as they are. Keep the version in each file name (`cafd_<id>.caf.<version>.xml` or `<id>_<version>.xml`; OpenLauncher's own decryption writes `cafd_<id>_<version>.xml.gz`, extract those first): where BMW named a field differently between versions, each version then gets its own name. For E-Sys 3.35.3 dumps (XML with every function), run `python ocm\untrimmed.py pack-dumps <folder>`: E-Sys Plus looks those names up by position in its own reference CAFDs, so they go into `definitions\untrimmed\transferred\raw\` as they are, and the maintainer's `realign` step puts them back on the right fields; they're always shown as unverified ` (?)` ([definitions/README.md](definitions/README.md#3-untrimmed-untrimmed-names)). E-Sys Plus reference reads by function index (one TSV per CAFD version, as in [discussion #9](https://github.com/shamair28/OpenCAFDMap/discussions/9)) go in with `python ocm\untrimmed.py pack-esysplus <folder>`. Dumps of every version of a CAFD help most: they show which reference each version used and which values it lacks. Packing merges by layout and never removes existing names; it also rewrites the top-level `definitions\untrimmed\<CAFD id>.tsv.gz`, the pack OpenLauncher v2 and v3.0.0 read. Open a pull request with the changed `.tsv.gz` files.
 - **Whole files in `definitions\`**: definition XMLs (`<CafdDefinition>`) or FDL cheat sheets (`<FDL>`) you already have. See [definitions/README.md](definitions/README.md). Their names are merged automatically. A definition XML also covers people whose psdzdata lacks that CAFD version.
 
 ## The format
@@ -74,8 +74,8 @@ Move rows you're confident about from `my_names.tsv` into the right `names\<ECU>
 | What you changed | Base branch |
 |---|---|
 | Names, definitions, cheat sheets, `data\` | `main` |
-| The Python launcher (v3) or the E-Sys scripts in `esys\` | `v3-testing` |
-| The Rust launcher (v4, `crates\`) | `rust-test` |
+| The Python launcher (v3) and its E-Sys scripts (`esys\*.js`) | `v3-testing` |
+| The Rust launcher (v4, `crates\`) and its agent in E-Sys (`agent\`) | `rust-test` |
 
 GitHub picks `main` by default, so change the **base** branch for code. Names go to `main` because every v2 and v3 launcher downloads them from there.
 
@@ -96,7 +96,7 @@ Don't edit `definitions.json`. After your pull request is merged, GitHub bumps t
 `names\legacy_*.tsv` holds older, unverified names. They rank below everything else, so a verified name in a normal file replaces them automatically.
 
 ## Code
-Bug fixes and improvements to the tools are welcome too. Send them to `v3-testing` (Python launcher, E-Sys scripts) or `rust-test` (Rust launcher), not `main`. Keep the launcher-only rule: nothing may be installed into, patched into or written to the E-Sys folder.
+Bug fixes and improvements to the tools are welcome too. Send them to `v3-testing` (Python launcher, E-Sys scripts) or `rust-test` (Rust launcher, agent), not `main`. After a change in `agent\src`, run `agent\build.ps1` and commit the new `esys\openlauncher-agent.jar` with it ([docs/AGENT.md](docs/AGENT.md)). Keep the launcher-only rule: nothing may be installed into, patched into or written to the E-Sys folder.
 
 ## Branches and releases (maintainers)
 | Branch | What | Releases (tags) |

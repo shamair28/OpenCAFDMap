@@ -20,8 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
 EXE = os.path.join(ROOT, "target", "release", "OpenLauncher.exe")
 SKIP = (".github/", ".cargo/", "installer/", ".gitattributes", ".gitignore", "build.ps1",   # not needed in an install
-        "crates/", "Cargo.", "ocm/", "tests/", "assets/make_icon.py",
-        "lib/nashorn/")   # only E-Sys on Java 15+ needs it: downloaded on first use (ocm-core esys.rs ensure_nashorn)
+        "crates/", "Cargo.", "agent/", "ocm/", "tests/", "assets/make_icon.py")
 LICENCE_FILES = ("LICENSE*", "LICENCE*", "COPYING*", "NOTICE*", "UNLICENSE*", "license*", "licence*", "*/LICENSE*",
                  "*/OFL*", "*/UFL*")
 

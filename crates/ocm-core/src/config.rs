@@ -98,12 +98,12 @@ impl Default for Config {
 }
 
 fn looks_like_root(dir: &Path) -> bool {
-    dir.join("esys").join("agent.js").is_file()
+    dir.join("esys").join(crate::esys::AGENT_JAR).is_file()
         || (dir.join("names").is_dir() && dir.join("definitions").is_dir())
 }
 
 /// Detect the OpenLauncher install / repository root by inspecting the executable's ancestors
-/// and then the current working directory's ancestors for `esys/agent.js` or `names/` + `definitions/`.
+/// and then the current working directory's ancestors for the agent in `esys/` or `names/` + `definitions/`.
 pub fn default_root() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {

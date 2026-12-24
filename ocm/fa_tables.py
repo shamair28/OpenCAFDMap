@@ -2,7 +2,7 @@
 r"""Build the FA / VO Helper's shipped tables (data\fa\) on the maintainer's machine. Users never run this: OpenLauncher
 only needs E-Sys, their psdzdata and these tables.
 
-    python ocm\esys.py run esys\fa_dump.js <dumpDir>      (decrypted FA->FP code lists + KIS, from psdzdata)
+    OpenLauncher.exe esys run FaDump <dumpDir>          (decrypted FA->FP code lists + KIS, from psdzdata)
     python ocm\fa_tables.py --ista <DiagDocDb.sqlite> --dump <dumpDir>
 
 Writes (deterministic gzip, so an unchanged rebuild gives identical files):
@@ -42,7 +42,7 @@ def write_gz(name, header, rows):
 
 
 def read_dump(dump):
-    """FA->FP code lists and KIS groups from esys\\fa_dump.js."""
+    """FA->FP code lists and KIS groups from the FaDump tool (agent/src)."""
     fafp = collections.defaultdict(set)            # (series, selector) -> codes
     for line in open(os.path.join(dump, "fafp_codes.tsv"), encoding="utf-8"):
         f = line.rstrip("\n").split("\t")
@@ -127,7 +127,7 @@ def grade_classes(kis, ista_types):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ista", required=True, help="decrypted ISTA DiagDocDb .sqlite (maintainer only)")
-    ap.add_argument("--dump", required=True, help="folder written by esys\\fa_dump.js")
+    ap.add_argument("--dump", required=True, help="folder written by OpenLauncher.exe esys run FaDump")
     a = ap.parse_args()
     fafp, kis, psdz = read_dump(a.dump)
     ista_version, titles, ista_types = read_ista(a.ista)

@@ -1,0 +1,490 @@
+package openlauncher.agent;
+
+import com.bmw.esys.domain.jaxb.caf1.Caf1;
+import com.bmw.esys.domain.jaxb.caf1.TData;
+import com.bmw.esys.domain.jaxb.caf1.TDatagroup;
+import com.bmw.esys.domain.jaxb.caf1.TFunction;
+import com.bmw.esys.domain.jaxb.caf1.TInterpretations;
+import com.bmw.esys.domain.jaxb.caf1.TStorageInfo;
+import com.bmw.esys.domain.jaxb.caf1.TValue;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.lang.reflect.Method;
+import java.math.BigInteger;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.TreeMap;
+import java.util.zip.GZIPOutputStream;
+
+/** The agent's tests that need no E-Sys: {@code agent\build.ps1} and GitHub run them. Every {@code test...} method is one test. */
+public final class Tests {
+  static File tmp;
+
+  public static void main(String[] args) throws Exception {
+    tmp = Files.createTempDirectory("agent-tests").toFile();
+    int failed = 0, n = 0;
+    for (Method m : Tests.class.getDeclaredMethods()) {
+      if (!m.getName().startsWith("test")) continue;
+      n++;
+      try {
+        m.invoke(null);
+      } catch (java.lang.reflect.InvocationTargetException e) {
+        failed++;
+        System.err.println("FAILED " + m.getName() + ": " + e.getCause());
+        e.getCause().printStackTrace();
+      }
+    }
+    try (java.util.stream.Stream<java.nio.file.Path> s = Files.walk(tmp.toPath())) { s.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
+    System.out.println("agent tests: " + (n - failed) + " of " + n + " passed");
+    System.exit(failed == 0 ? 0 : 1);
+  }
+
+  static void eq(Object want, Object got) {
+    if (!Objects.equals(want, got)) throw new AssertionError("expected <" + want + "> but got <" + got + ">");
+  }
+
+  static void yes(boolean b, String what) { if (!b) throw new AssertionError(what); }
+
+  static File file(String name, String text) throws IOException {
+    File f = new File(tmp, name);
+    f.getParentFile().mkdirs();
+    byte[] b = text.getBytes(StandardCharsets.UTF_8);
+    if (name.endsWith(".gz")) {
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      try (GZIPOutputStream z = new GZIPOutputStream(o)) { z.write(b); }
+      b = o.toByteArray();
+    }
+    Files.write(f.toPath(), b);
+    return f;
+  }
+
+  // ---------------------------------------------------------------- text rules
+
+  /** The hand-written placeholder check must be the regular expressions it replaces (they're also in ocm-core). */
+  static void testPlaceholdersAreTheSameAsTheRegularExpressions() {
+    String[] parts = { "Group_", "wert_", "01", "1", "_", "*", " ", "[SA5AC]", "[", "]", "_Byte_", "3000", "ABCD", "abcg", ".", "name", "0_0_255", "\n", "ü", "\u00a0", "" };
+    Random r = new Random(7);
+    for (int i = 0; i < 300_000; i++) {
+      StringBuilder sb = new StringBuilder();
+      for (int k = r.nextInt(6); k >= 0; k--) sb.append(parts[r.nextInt(parts.length)]);
+      String s = sb.toString();
+      boolean want = s.isEmpty() || s.equals(".") || s.equals("custom_wert") || s.matches("Group_[0-9A-Fa-f]{4}") || s.contains("_Byte_") || s.matches(".+_[0-9]+_[0-9]+_[0-9]+")
+          || s.matches("\\*?[\\s\\u00a0]*wert_[0-9]+([\\s\\u00a0]*\\[[^\\]]*\\])?");
+      if (want != Text.isPlaceholder(s)) throw new AssertionError("<" + s + "> should be " + want);
+    }
+  }
+
+  static void testMasks() {
+    eq("11111111b", Text.normMask("FF"));
+    eq("01100000b", Text.normMask(" 60 "));
+    eq("00000001b", Text.normMask("1"));
+    eq("01100000b", Text.normMask("01100000B"));
+    eq("00000111b", Text.normMask("00000111b"));
+    eq("", Text.normMask(null));
+  }
+
+  static void testNumbers() {
+    eq(12, Text.number("12"));
+    eq(7, Text.number(" 007x"));
+    eq(-1, Text.number("x7"));
+    eq(-1, Text.number(""));
+    eq("007", Text.pad3(7));
+    eq("0AFF", Text.hex4(0xAFF));
+    eq("0000ABCD", Text.pad("abcd", 8));
+  }
+
+  // ---------------------------------------------------------------- a small CAFD
+
+  static TValue value(String hex) {
+    TValue v = new TValue();
+    TValue.UnitVal u = new TValue.UnitVal();
+    byte[] b = new byte[hex.length() / 2];
+    for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+    u.setValue(b);
+    v.getUnitVal().add(u);
+    return v;
+  }
+
+  static TFunction fn(TDatagroup g, int start, int end, String mask, String read, String... values) {
+    TDatagroup.Function f = new TDatagroup.Function();
+    TStorageInfo s = new TStorageInfo();
+    s.setStart(BigInteger.valueOf(start));
+    s.setEnd(BigInteger.valueOf(end));
+    s.setMask(new TStorageInfo.Mask());
+    s.getMask().setValue(mask);
+    f.setStorageInfo(s);
+    for (String v : values) {
+      TFunction.CondParam p = new TFunction.CondParam();
+      p.setValues(value(v));
+      f.getCondParam().add(p);
+    }
+    TInterpretations i = new TInterpretations();
+    i.setValues(value(read));
+    f.setInterpretation(i);
+    g.getFunction().add(f);
+    return f;
+  }
+
+  static TDatagroup group(Caf1 c, String address) {
+    TData.Datagroup g = new TData.Datagroup();
+    g.setAddress(address);
+    c.getData().getDatagroup().add(g);
+    return g;
+  }
+
+  static Caf1 caf(String id, String main, String sub, String patch) {
+    Caf1 c = new Caf1();
+    c.getSweHeader().getCafIdent().setId(id);
+    c.getSweHeader().getCafIdent().setMainVersion(main);
+    c.getSweHeader().getCafIdent().setSubVersion(sub);
+    c.getSweHeader().getCafIdent().setPatchVersion(patch);
+    return c;
+  }
+
+  static final String DEF = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<CafdDefinition schemaVersion=\"2\" ecu=\"TEST_ECU\">\n<Group id=\"3000\" name=\"A &amp; B\">\n"
+      + "<Function name=\"LIGHT\" start=\"0\" end=\"0\" mask=\"00000001b\" comment=\"what it does\"><Value code=\"00\" label=\"wert_01 aus\" idx=\"0\"/>"
+      + "<Value code=\"01\" label=\"wert_02 an\" idx=\"1\"/><Value code=\"01\" label=\"wert_03 an [default]\" idx=\"2\"/></Function>\n"
+      + "<Function name=\"3000_0_0_254\" start=\"0\" end=\"0\" mask=\"11111110b\"><Value code=\"02\" label=\"wert_01 [SA5AC]\" idx=\"0\"/></Function>\n</Group></CafdDefinition>\n";
+
+  static void testLabelsFromADefinition() throws Exception {
+    Caf1 c = caf("7083", "1", "2", "3");
+    TDatagroup g = group(c, "3000"), sys = group(c, "3001");
+    sys.setDatagroupClass("SYSTEM");
+    TFunction f = fn(g, 0, 0, "00000001b", "01", "00", "01", "01"), h = fn(g, 0, 0, "11111110b", "09", "02"), other = fn(g, 1, 2, "11111111b", "0102"), s = fn(sys, 0, 0, "11111111b", "00", "00");
+    Def d = Def.load(file("def.xml", DEF));
+    Labeller.Id id = Labeller.Id.of(c);
+    eq("CAFD_00007083_001_002_003", id.tag());
+    Labeller.label(c, id, d, null);
+    eq("TEST_ECU", c.getSweHeader().getEcuName());
+    eq("A & B", g.getName());
+    eq("LIGHT", f.getName());
+    eq("what it does", f.getComment());
+    eq("wert_01 aus", f.getCondParam().get(0).getParamName());
+    eq("wert_02 an", f.getCondParam().get(1).getParamName());
+    eq("wert_03 an [default]", f.getCondParam().get(2).getParamName());                     // the same code twice: by position
+    eq("wert_02 an", f.getInterpretation().getParamName());
+    eq("wert_01 [SA5AC]", h.getCondParam().get(0).getParamName());
+    eq("custom_wert", h.getInterpretation().getParamName());                                // a value the CAFD doesn't list
+    eq("A & B_Byte_1_2", other.getName());
+    eq(".", s.getName());                                                                   // SYSTEM groups keep their own names
+    eq(".", sys.getName());
+  }
+
+  static File packs(String bmw, String transferred, String rejected) throws IOException {
+    File u = new File(tmp, "untrimmed" + new Random().nextInt());
+    String at = u.getName() + "/";
+    if (bmw != null) file(at + "bmw/00007083.tsv.gz", bmw);
+    if (transferred != null) file(at + "transferred/00007083.tsv.gz", transferred);
+    if (rejected != null) file(at + "transferred/rejected/00007083.tsv.gz", rejected);
+    return u;
+  }
+
+  static String row(String... cells) { return String.join("\t", Arrays.copyOf(cells, 9)).replace("null", "") + "\n"; }
+
+  static void testLabelsFromPacks() throws Exception {
+    Caf1 c = caf("7083", "34", "85", "8");
+    TDatagroup g = group(c, "3000"), t = group(c, "3010"), p = group(c, "3020");
+    TFunction own = fn(g, 0, 0, "00000001b", "01", "00", "01"), versions = fn(g, 1, 1, "11111111b", "00", "00", "01"), strange = fn(g, 2, 2, "11111111b", "07", "07");
+    TFunction moved = fn(t, 0, 0, "11111111b", "00", "00", "01", "02"), gap = fn(t, 1, 1, "11111111b", "00", "00", "01", "05");
+    TFunction field = fn(p, 4, 4, "11111111b", "00", "00", "01"), flag = fn(p, 5, 5, "00000001b", "00", "00", "01");
+    String hg = Labeller.layoutHash(g.getFunction()), ht = Labeller.layoutHash(t.getFunction());
+    eq(16, hg.length());
+    String bmw = "# comment\n" + row("G", "3000", hg, "", "", "", "", "Licht") + row("F", "3000", hg, "0", "0", "00000001b", "", "OWN_NAME")
+        + row("V", "3000", hg, "0", "0", "00000001b", "00", "aus") + row("V", "3000", hg, "0", "0", "00000001b", "01", "an")
+        + row("F", "3000", hg, "1", "1", "11111111b", "", "NEWER") + row("W", "3000", hg, "1", "1", "11111111b", "", "NEWER", "035_000_000")
+        + row("W", "3000", hg, "1", "1", "11111111b", "", "OLDER", "034_085_001") + row("F", "3000", hg, "2", "2", "11111111b", "", "OTHER_CODES")
+        + row("V", "3000", hg, "2", "2", "11111111b", "01", "x")
+        + row("F", "3020", "aaaaaaaaaaaaaaaa", "4", "4", "11111111b", "", "BY_FIELD") + row("V", "3020", "aaaaaaaaaaaaaaaa", "4", "4", "11111111b", "01", "ein")
+        + row("G", "3020", "*", "", "", "", "", "Sonst");
+    String tr = row("G", "3010", ht, "", "", "", "", "Transfer") + row("F", "3010", ht, "0", "0", "11111111b", "", "MOVED") + row("V", "3010", ht, "0", "0", "11111111b", "00", "a")
+        + row("V", "3010", ht, "0", "0", "11111111b", "01", "b") + row("V", "3010", ht, "0", "0", "11111111b", "02", "?") + row("F", "3010", ht, "1", "1", "11111111b", "", "GAP")
+        + row("V", "3010", ht, "1", "1", "11111111b", "00", "a") + row("F", "3020", "bbbbbbbbbbbbbbbb", "5", "5", "00000001b", "", "FLAG");
+    String rej = row("F", "3000", "x", "0", "0", "00000001b", "", "PLUS_NAME", "BMW's own name for this field in this layout is own_name / else");
+    Pack pack = Pack.load(packs(bmw, tr, rej), "00007083");
+    Labeller.Stats st = Labeller.label(c, Labeller.Id.of(c), null, pack);
+    eq("CAFD_00007083", c.getSweHeader().getEcuName());
+    eq("Licht", g.getName());
+    eq("OWN_NAME", own.getName());
+    eq("E-Sys Plus's reference names this field PLUS_NAME", own.getComment());
+    eq("wert_02 an", own.getCondParam().get(1).getParamName());
+    eq("wert_02 an", own.getInterpretation().getParamName());
+    eq("OLDER (?)", versions.getName());                                                     // no packaged version is this one: the nearest, unproven
+    yes(versions.getComment().contains("034_085_001"), versions.getComment());
+    eq("OTHER_CODES (?)", strange.getName());                                                // BMW's name, but this CAFD's value isn't in that version
+    eq(Pack.VALUES_NOTE, strange.getComment());
+    eq("Transfer", t.getName());
+    eq("MOVED (?)", moved.getName());
+    eq("wert_03 ?", moved.getCondParam().get(2).getParamName());
+    eq("Transfer_Byte_1", gap.getName());                                                    // a transferred name needs a name for every value
+    eq("Sonst", p.getName());
+    eq("BY_FIELD (?)", field.getName());
+    eq("wert_02 ein", field.getCondParam().get(1).getParamName());
+    eq("Sonst_Byte_5", flag.getName());                                                      // two codes are too few to match by field
+    eq(1, st.byField);
+    eq(1, st.transferred);
+  }
+
+  static void testLabellingAgainStartsFromTheOriginalNames() throws Exception {
+    File defs = new File(tmp, "again");
+    file("again/CAFD_00007083_001_002_003.xml", DEF);
+    Names n = new Names(defs, null, "G020", null);
+    Caf1 c = caf("7083", "1", "2", "3");
+    TFunction f = fn(group(c, "3000"), 0, 0, "00000001b", "01", "00", "01");
+    yes(n.stale(c), "new");
+    yes(n.label(c), "first");
+    yes(!n.stale(c) && !n.label(c), "nothing new");
+    eq("LIGHT", f.getName());
+    File d = file("again/CAFD_00007083_001_002_003.xml", DEF.replace("LIGHT", "").replace("what it does", ""));
+    yes(d.setLastModified(d.lastModified() + 5000), "time");
+    yes(n.stale(c), "changed file");
+    yes(n.label(c), "again");
+    eq("A & B_Byte_0", f.getName());
+    eq(null, f.getComment());                                                                // the old name's comment is gone too
+  }
+
+  static void testContributedDefinitions() throws Exception {
+    file("contrib/a/CAFD_00001234.xml", DEF);
+    file("contrib/b/cafd_00001234_001_001_001.xml", DEF);
+    file("contrib/b/CAFD_00001234_notes.xml", DEF);
+    Names n = new Names(new File(tmp, "nodefs"), new File(tmp, "contrib"), "G020", null);
+    eq("cafd_00001234_001_001_001.xml", n.file(new Labeller.Id("00001234", "001_001_001")).getName());
+    eq("CAFD_00001234.xml", n.file(new Labeller.Id("00001234", "002_000_000")).getName());
+    eq(null, n.file(new Labeller.Id("00009999", "002_000_000")));
+  }
+
+  static void testPickTakesTheOlderVersionOnATie() {
+    Map<String, String[]> c = new TreeMap<>();
+    c.put("A", new String[] { "003_000_000" });
+    c.put("B", new String[] { "001_000_000" });
+    eq("B", Pack.pick(c, "A", "002_000_000").name);
+    eq(true, Pack.pick(c, "A", "003_000_000").proven);
+    eq("C", Pack.pick(c, "C", "002_000_000").name);
+    eq(true, Pack.pick(null, "D", "x").proven);
+  }
+
+  // ---------------------------------------------------------------- tools
+
+  static String srec(char type, String hex) {
+    int n = hex.length() / 2 + 1;
+    return "S" + type + Text.hex2(n) + hex + "00\r\n";                                       // the checksum isn't looked at
+  }
+
+  static void testCompareNcd() throws Exception {
+    String head = srec('0', "0000" + "00007083" + "010203" + "00");
+    File a = file("a.ncd", head + srec('2', "300000" + "05FF") + srec('2', "300010" + "AA")), b = file("b.ncd", head + srec('2', "300000" + "04FF"));
+    CompareNcd.Ncd n = CompareNcd.parse(a);
+    eq("CAFD_00007083_001_002_003", n.id.tag());
+    eq(17, n.groups.get("3000").length);
+    eq(-1, n.groups.get("3000")[5]);
+    eq("05", CompareNcd.extract(n.groups.get("3000"), 0, 0, "11111111b"));
+    eq("01", CompareNcd.extract(n.groups.get("3000"), 0, 0, "00000100b"));
+    eq("05FF", CompareNcd.extract(n.groups.get("3000"), 0, 1, "11111111b"));
+    eq(null, CompareNcd.extract(n.groups.get("3000"), 1, 2, "11111111b"));
+    file("cmp/CAFD_00007083_001_002_003.xml", DEF);
+    CompareNcd.Result r = new CompareNcd(new Names(new File(tmp, "cmp"), null, "G020", null)).compare(a, b, s -> { });
+    eq(2, r.rows.size());
+    eq(1, r.differ);
+    eq("wert_02 an", r.rows.get(0).a.label);
+    eq("wert_01 aus", r.rows.get(0).b.label);
+    File out = new File(tmp, "diff.tsv");
+    CompareNcd.write(r, out);
+    List<String> l = Files.readAllLines(out.toPath(), StandardCharsets.UTF_8);
+    eq(6, l.size());
+    eq("changed\t00007083\t3000\tA & B\tLIGHT\t0\t0\t00000001b\t01\twert_02 an\t00\twert_01 aus", l.get(5));
+    try { CompareNcd.parse(file("no.ncd", "hello\n")); yes(false, "not an NCD"); } catch (IllegalArgumentException e) { /* right */ }
+  }
+
+  static void testCheatSheets() throws Exception {
+    file("sheets/community-cheatsheets/One.xml", "<FDL><cafd id=\"7083\" author=\"me\"><code description=\"Light on\"><group id=\"3000\"><function start=\"0\" mask=\"01\" comment=\"c\"> an </function>"
+        + "</group></code><code><group id=\"3000\"><function start=\"0\" end=\"0\" mask=\"01\">0x00</function><function start=\"9\" end=\"9\" mask=\"FF\">01</function></group></code>"
+        + "<code description=\"empty\"/></cafd></FDL>");
+    file("sheets/CAFD_00000001.xml", DEF);
+    file("sheets/untrimmed/x.xml", "<FDL><cafd id=\"1\"><code><group id=\"1\"><function start=\"0\">1</function></group></code></cafd></FDL>");
+    Map<String, List<CheatSheet.Code>> s = CheatSheet.loadSheets(new File(tmp, "sheets"), null);
+    eq(Collections.singleton("00007083"), s.keySet());
+    List<CheatSheet.Code> l = s.get("00007083");
+    eq(2, l.size());
+    eq("community (GPL-3.0)", l.get(0).kind);
+    eq("an", l.get(0).steps.get(0).value);
+    eq("(no description)", l.get(1).description);
+
+    Caf1 c = caf("7083", "1", "2", "3");
+    TFunction f = fn(group(c, "3000"), 0, 0, "00000001b", "00", "00", "01");
+    Labeller.label(c, Labeller.Id.of(c), Def.load(file("def2.xml", DEF)), null);
+    CheatSheet.Index x = new CheatSheet.Index();
+    CheatSheet.Hit h = new CheatSheet.Hit();
+    h.function = f;
+    h.group = "";
+    x.functions.put("3000|0|0|00000001b", h);
+    eq(CheatSheet.Status.OK, CheatSheet.check(x, l.get(0)).status);                          // by value name
+    eq("01", CheatSheet.check(x, l.get(0)).checks.get(0).hex);
+    CheatSheet.Entry e = CheatSheet.check(x, l.get(1));
+    eq(CheatSheet.Status.PARTIAL, e.status);
+    eq(CheatSheet.Status.SET, e.checks.get(0).status);
+    eq(CheatSheet.Status.NO_FUNCTION, e.checks.get(1).status);
+    l.get(0).steps.get(0).value = "03";
+    eq(CheatSheet.Status.CUSTOM, CheatSheet.check(x, l.get(0)).status);
+    l.get(0).steps.get(0).value = "blinkt";
+    eq(CheatSheet.Status.BAD, CheatSheet.check(x, l.get(0)).status);
+  }
+
+  static void testSheetValues() {
+    eq("045244", CheatSheet.sheetHex("04, 52, 44"));
+    eq("0405", CheatSheet.sheetHex("4 5"));
+    eq("07", CheatSheet.sheetHex("0x07"));
+    eq(null, CheatSheet.sheetHex("nicht_aktiv"));
+    eq("nicht_aktiv", CheatSheet.valueName("wert_02 nicht_aktiv [default]"));
+    eq("nicht_aktiv", CheatSheet.normName(" Nicht  aktiv "));
+    eq("00 00 00 00 00 00 ... (9 bytes)", CheatSheet.showHex("000000000000000000"));
+  }
+
+  static void testFaChecks() throws Exception {
+    file("fa/typekeys.tsv.gz", "h\n8888\tG020\tG20\t330i\tSEDAN\tUSA\tAWD\tB46\tK1\t2\tI\n");
+    file("fa/codes.tsv.gz", "h\n205\tSA\tAutomatic\tK1:GEAR:strict\n2TB\tSA\tSport automatic\tK1:GEAR:strict\n322\tSA\tComfort access\n");
+    file("fa/series.tsv.gz", "h\nG020\tSA\t205 2TB 322\nG020\tHO\tHO01\n");
+    file("fa/options.tsv.gz", "h\n1\t999\tS\n2\t205\tS\t201903\t202207\n2\t2TB\tO\n3\t322\tS\n");
+    FaTables t = new FaTables(new File(tmp, "fa"));
+    FaTables.Order o = new FaTables.Order();
+    o.series = "G020";
+    o.typeKey = "8888";
+    o.timeCriteria = "0720";
+    o.sa.add("205");
+    eq("202007", o.month());
+    FaTables.Result r = t.check(o);
+    eq("All codes fit 8888 in 07/2020.", r.items.get(1).text);
+    o.sa.add("2TB");
+    o.sa.add("322");
+    o.ho.add("HO99");
+    r = t.check(o);
+    eq("conflicts with 2TB", r.codes.get("205").text);
+    eq("not offered for 8888", r.codes.get("322").text);
+    eq(FaTables.Level.WARN, r.codes.get("HO99").level);
+    yes(r.items.stream().anyMatch(i -> i.text.startsWith("Conflict: only one GEAR option at a time")), "conflict");
+    o.sa.clear();
+    o.timeCriteria = "0118";
+    r = t.check(o);
+    yes(r.items.stream().anyMatch(i -> i.text.contains("outside 8888's production (03/2019–07/2022)")), "production");
+    o.typeKey = "ZZZZ";
+    eq(FaTables.Level.BAD, t.check(o).items.get(0).level);
+  }
+
+  static void testBackupComparesByMeaning() {
+    String a = "<faList xmlns=\"x\"><id noActivated=\"1\"><fa a=\"1\" b=\"2\"><header date=\"1\"/><sa>205</sa></fa></id></faList>";
+    String b = "<n:faList xmlns:n=\"x\">\n <n:id noActivated=\"2\"><n:fa b=\"2\" a=\"1\"><n:header date=\"9\"/><n:sa> 205 </n:sa></n:fa></n:id></n:faList>";
+    yes(Backup.same(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8)), "same");
+    yes(!Backup.same(a.getBytes(StandardCharsets.UTF_8), b.replace("205", "206").getBytes(StandardCharsets.UTF_8)), "different");
+    yes(!Backup.same("broken".getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8)), "broken");
+  }
+
+  // ---------------------------------------------------------------- the gateway
+
+  /** A car: gateway 10 and modules 29 and 40. 29 has two faults, answers late once ("response pending"), 40 has none. */
+  static final class FakeCar implements AutoCloseable {
+    final ServerSocket server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+    final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    volatile boolean cleared;
+
+    FakeCar() throws IOException {
+      Thread t = new Thread(() -> {
+        try {
+          while (true) {
+            Socket s = server.accept();
+            Thread c = new Thread(() -> { try { serve(s); } catch (IOException e) { /* the tester hung up */ } });
+            c.setDaemon(true);
+            c.start();
+          }
+        } catch (IOException e) { /* closed */ }
+      });
+      t.setDaemon(true);
+      t.start();
+    }
+
+    private void serve(Socket s) throws IOException {
+      DataInputStream in = new DataInputStream(s.getInputStream());
+      OutputStream out = s.getOutputStream();
+      while (true) {
+        byte[] b = new byte[in.readInt()];
+        int ctrl = in.readUnsignedShort();
+        in.readFully(b);
+        if (ctrl != 1) continue;
+        String uds = Text.hex(Arrays.copyOfRange(b, 2, b.length));
+        int to = b[1] & 0xFF;
+        requests.add(Text.hex2(to) + " " + uds);
+        frame(out, 2, b);                                                                    // the gateway's acknowledge
+        frame(out, 0x12, new byte[] { 0, (byte) 0xF4 });                                     // is the tester alive?
+        for (int m : to == 0xDF ? new int[] { 0x10, 0x29, 0x40 } : new int[] { to }) {
+          if (m == 0x29 && uds.startsWith("1902")) frame(out, 1, reply(m, "7F1978"));
+          String r = uds.equals("22F186") ? "62F18601" : uds.startsWith("1902") ? (m == 0x29 && !cleared ? "5902FF" + "480692" + "09" + "D90401" + "08" : m == 0x10 ? "7F1911" : "5902FF")
+              : uds.equals("14FFFFFF") ? "54" : uds.equals("31010F06") ? "71010F06" : "7F0011";
+          if (uds.equals("14FFFFFF")) { if (to == 0xDF && m == 0x40) continue; cleared = true; }     // 40 only answers when it's asked directly
+          frame(out, 1, reply(m, r));
+        }
+      }
+    }
+
+    static byte[] reply(int from, String hex) {
+      byte[] b = new byte[2 + hex.length() / 2];
+      b[0] = (byte) from;
+      b[1] = (byte) 0xF4;
+      for (int i = 0; i < hex.length() / 2; i++) b[2 + i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+      return b;
+    }
+
+    static void frame(OutputStream o, int ctrl, byte[] body) throws IOException {
+      ByteArrayOutputStream b = new ByteArrayOutputStream();
+      DataOutputStream d = new DataOutputStream(b);
+      d.writeInt(body.length);
+      d.writeShort(ctrl);
+      d.write(body);
+      o.write(b.toByteArray());
+      o.flush();
+    }
+
+    @Override public void close() throws IOException { server.close(); }
+  }
+
+  static void testFaultsAreReadAndCleared() throws Exception {
+    file("data/dtc/faults.tsv.gz", "h\n29\t480692\tBrake|Bremse\tOther|\n");
+    file("data/dtc/modules.tsv.gz", "h\n29\tDSC|\n");
+    java.util.Locale.setDefault(java.util.Locale.ENGLISH);
+    Dtc d = new Dtc(null, new File(tmp, "data"));
+    try (FakeCar car = new FakeCar()) {
+      try (Dtc.Car c = Dtc.connect(Arrays.asList("127.0.0.1:1", "tcp://127.0.0.1:" + car.server.getLocalPort()), 1)) {
+        eq(Arrays.asList(0x10, 0x29, 0x40), c.addrs);
+        Dtc.Module m = d.read(c.session, 0x29);
+        eq(2, m.faults.size());
+        eq("480692 present Brake [Other]", m.faults.get(0).code + " " + m.faults.get(0).state + " " + m.faults.get(0).text + " " + m.faults.get(0).others);
+        eq("D90401 stored ", m.faults.get(1).code + " " + m.faults.get(1).state + " " + m.faults.get(1).text);
+        eq("refused (7F1911)", d.read(c.session, 0x10).error);
+        eq(0, d.read(c.session, 0x40).faults.size());
+        eq("DSC", d.moduleTitle(0x29));
+        Dtc.Cleared x = Dtc.clear(c.session, c.addrs, true);
+        eq(3, x.count);
+        eq(0, x.silent.size() + x.refused.size());
+        eq(0, d.read(c.session, 0x29).faults.size());
+        yes(car.requests.contains("40 14FFFFFF") && !car.requests.contains("29 14FFFFFF"), "asked directly only where no answer came");
+        yes(car.requests.contains("10 31010F06"), "info memory");
+      }
+    }
+  }
+
+  static void testGatewayAddresses() {
+    eq("169.254.1.2:6801", Hsfz.address("tcp://169.254.1.2").toString());
+    eq("10.0.0.1:6811", Hsfz.address("10.0.0.1:6811").toString());
+    eq(null, Hsfz.address("  "));
+  }
+}

@@ -63,6 +63,9 @@ pub enum Command {
         /// Override the configured E-Sys installation directory
         #[arg(long)]
         esys_dir: Option<PathBuf>,
+        /// With --prepare: the FA->FP mapping of that series, already decrypted (the file is moved into the workspace)
+        #[arg(long)]
+        mapping: Option<PathBuf>,
     },
 
     /// Run full definition build, Apply names, or contribution checks
@@ -71,7 +74,7 @@ pub enum Command {
         cmd: PipelineCmd,
     },
 
-    /// Launch E-Sys or run a headless Nashorn script on E-Sys's classpath
+    /// Launch E-Sys, run one of the agent's headless tools, or check an E-Sys version against the agent
     Esys {
         #[command(subcommand)]
         cmd: EsysCmd,
@@ -228,20 +231,21 @@ pub enum PipelineCmd {
 
 #[derive(Debug, Subcommand)]
 pub enum EsysCmd {
-    /// Launch E-Sys with OpenLauncher's Nashorn agent (or --clean for E-Sys.bat)
+    /// Launch E-Sys with OpenLauncher's agent (or --clean for E-Sys.bat)
     Launch {
         /// Clean boot: run E-Sys.bat directly without OpenLauncher's agent
         #[arg(long)]
         clean: bool,
     },
-    /// Run a headless Nashorn script on E-Sys's classpath
+    /// Run one of the agent's headless tools with E-Sys's Java (class name in agent/src, such as Decrypt or FaDump)
     Run {
-        /// Script path (relative paths resolve against the OpenLauncher root)
-        script: PathBuf,
-        /// Arguments forwarded after `--` to the Nashorn script
+        tool: String,
+        /// Arguments for the tool
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Does this E-Sys have everything the agent uses? The first thing to run for a new E-Sys version
+    CheckAgent,
 }
 
 #[derive(Debug, Subcommand)]
@@ -1028,6 +1032,7 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
             prepare,
             series,
             esys_dir,
+            mapping,
         } => {
             let esys_dir_s = esys_dir.as_ref().map(|p| p.to_string_lossy().into_owned());
             runtime_defs::run_runtime_defs(
@@ -1037,6 +1042,7 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
                 prepare,
                 series.as_deref(),
                 esys_dir_s.as_deref(),
+                mapping.as_deref(),
                 &mut |line| println!("{line}"),
             )?;
             Ok(0)
@@ -1068,7 +1074,7 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
                 }
                 let paths = Paths::new(&root, cfg);
                 if !paths.cfg.launch_clean {
-                    esys::check_java(&paths, |line| println!("{line}"))?;
+                    esys::check_java(&paths)?;
                     if paths.cfg.launch_labels {
                         // Same step as the GUI and esys.prepare (runtime-defs --prepare): the FA->FP mapping and
                         // FP_<series>.xml, remade with the on-demand definitions when the mapping is new.
@@ -1079,6 +1085,7 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
                             true,
                             Some(&paths.cfg.series),
                             Some(&paths.cfg.esys_dir),
+                            None,
                             &mut |line| println!("{line}"),
                         ) {
                             eprintln!("Preparing labels failed ({e}); E-Sys starts anyway.");
@@ -1093,25 +1100,18 @@ pub fn run_cli(cmd: Command) -> Result<i32> {
                 }
                 Ok(0)
             }
-            EsysCmd::Run { script, args } => {
+            EsysCmd::Run { tool, args } => {
                 let paths = Paths::load(&root)?;
-                let script_path = if script.is_absolute() {
-                    script
-                } else {
-                    let under_root = root.join(&script);
-                    if under_root.exists() {
-                        under_root
-                    } else if script.exists() {
-                        std::env::current_dir()
-                            .map(|d| d.join(&script))
-                            .unwrap_or(script)
-                    } else {
-                        under_root
-                    }
-                };
-                let rc =
-                    esys::run_script(&paths, &script_path, &args, None, |line| println!("{line}"))?;
-                Ok(rc)
+                esys::run_tool(&paths, &tool, &args, None, |line| println!("{line}"))
+            }
+            EsysCmd::CheckAgent => {
+                let paths = Paths::load(&root)?;
+                println!(
+                    "E-Sys {} in {}",
+                    esys::esys_version(Path::new(&paths.cfg.esys_dir)),
+                    paths.cfg.esys_dir
+                );
+                esys::run_tool(&paths, "LinkCheck", &[], None, |line| println!("{line}"))
             }
         },
 
@@ -1593,7 +1593,7 @@ mod tests {
             "OpenLauncher",
             "esys",
             "run",
-            "esys/decrypt.js",
+            "Decrypt",
             r"C:\out",
             "G020",
             r"C:\fafp.xml",
@@ -1604,9 +1604,9 @@ mod tests {
         .unwrap();
         match cli.command {
             Some(Command::Esys {
-                cmd: EsysCmd::Run { script, args },
+                cmd: EsysCmd::Run { tool, args },
             }) => {
-                assert_eq!(script, PathBuf::from("esys/decrypt.js"));
+                assert_eq!(tool, "Decrypt");
                 assert_eq!(args, vec![r"C:\out", "G020", r"C:\fafp.xml", "0", "-", "--flag"]);
             }
             other => panic!("unexpected: {other:?}"),

@@ -1,10 +1,13 @@
-//! E-Sys detection, `E-Sys.bat` launch-recipe parsing, Java 8/11/17 & standalone Nashorn
-//! management, and E-Sys / headless Nashorn script execution.
+//! E-Sys detection, `E-Sys.bat` launch-recipe parsing, starting E-Sys with OpenLauncher's agent, and the
+//! agent's headless tools (decryption with E-Sys's own PsdZ).
 //!
-//! Direct port of `ocm/esys.py`.
+//! The agent is compiled Java (`agent/`, built into `esys/openlauncher-agent.jar`): OpenLauncher runs E-Sys's own
+//! Java with E-Sys's own classpath, puts the jar in front of it and starts the jar's main class, which starts E-Sys.
+//! E-Sys 3.x (Java 8) keeps its CAFDs in other classes and still gets the older scripts in `esys/legacy`, run by the
+//! JavaScript engine that Java has built in.
 //!
 //! Safety guarantee: nothing is ever written into the E-Sys installation folder, no `-javaagent`
-//! or `JAVA_TOOL_OPTIONS` is used, and `bootstrap.js` / `agent.js` refuse to run unless
+//! or `JAVA_TOOL_OPTIONS` is used, none of E-Sys's classes are changed, and the agent refuses to run unless
 //! `-Docm.launcher=1` is passed by OpenLauncher.
 
 use std::collections::HashMap;
@@ -15,14 +18,12 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
 use chrono::Local;
 use regex::Regex;
 use zip::ZipArchive;
 
 use crate::config::{self, Config, Paths};
-use crate::manifest;
-use crate::updater;
 
 /// Built-in E-Sys main class (E-Sys 25.10 layout fallback).
 pub const MAIN_CLASS: &str = "com.bmw.esys.gui.control.Framework";
@@ -44,78 +45,24 @@ pub const CP_DIRS: &[&str] = &[
 /// Windows `CREATE_NO_WINDOW` creation flag.
 pub const NO_WINDOW: u32 = 0x0800_0000;
 
-/// `decrypt.js` finished, but some files could not be decrypted (ERR lines in its log; the next run retries them):
-/// keep what was decrypted instead of failing the whole step (same as `esys.DECRYPT_SOME_FAILED`).
+/// The decryption finished, but some files could not be decrypted (ERR lines in its log; the next run retries them):
+/// keep what was decrypted instead of failing the whole step.
 pub const DECRYPT_SOME_FAILED: i32 = 3;
 
-/// Last Java major version that bundles Nashorn (removed in Java 15).
-pub const NASHORN_LAST: u32 = 14;
+/// First Java version of the E-Sys versions the agent is made for (25.x: Java 11, 26.x: Java 17).
+pub const AGENT_JAVA: u32 = 11;
+
+/// The agent, relative to the install folder. Its source is in `agent/`.
+pub const AGENT_JAR: &str = "openlauncher-agent.jar";
+
+/// Main class for E-Sys started with the agent.
+pub const AGENT_MAIN: &str = "openlauncher.agent.Main";
 
 /// E-Sys version prefixes the in-E-Sys Apply tools were tested on.
 pub const TESTED_ESYS: &[&str] = &["25.", "26."];
 
-/// Built-in Nashorn Shell main class (Java <= 14).
-pub const BUILTIN_SHELL: &str = "jdk.nashorn.tools.Shell";
-
-/// OpenJDK standalone Nashorn Shell main class (Java 15+).
-pub const STANDALONE_SHELL: &str = "org.openjdk.nashorn.tools.Shell";
-
-/// Pinned commit in `shamair28/OpenCAFDMap` from which standalone Nashorn files are downloaded.
-pub const NASHORN_COMMIT: &str = "882bca9dedf58e3dfd1c912ff920ca5469ebf6dc";
-
-/// Base raw GitHub URL for pinned standalone Nashorn files.
-pub const NASHORN_BASE_URL: &str =
-    "https://raw.githubusercontent.com/shamair28/OpenCAFDMap/882bca9dedf58e3dfd1c912ff920ca5469ebf6dc/lib/nashorn/";
-
-/// Pinned standalone Nashorn files: `(filename, byte_size, sha256_hex)`.
-/// Copied verbatim from `ocm/esys.py`.
-pub const NASHORN_FILES: &[(&str, u64, &str)] = &[
-    (
-        "nashorn-core-15.7.jar",
-        2_139_093,
-        "3f2b62e55b5458ba2e8a0cc4599aa3abe81b1422e31c38bb8294a7096ceee6f2",
-    ),
-    (
-        "asm-7.3.1.jar",
-        121_836,
-        "2f67e11ceec819ebd88ddee5300aba699b1cbab2e20c22e97cf027d3be93959b",
-    ),
-    (
-        "asm-analysis-7.3.1.jar",
-        33_446,
-        "46b8a8efd4b94facb5ab4b35afe30ee0546ae7a43d2c64e6def56c2f168fefa5",
-    ),
-    (
-        "asm-commons-7.3.1.jar",
-        71_548,
-        "87cd8bb3c6bf6bcbb33fca48060c5065f66ebf6a3d7de9bf18bff51bcf156ebc",
-    ),
-    (
-        "asm-tree-7.3.1.jar",
-        52_826,
-        "f91a4a8aa868c5c4665bb4fd134019a91f9f8b9216527fba295e3c8b5422b78b",
-    ),
-    (
-        "asm-util-7.3.1.jar",
-        84_817,
-        "182128592742ed4883ac82bf205f137b6bfbe1234c68e6feb13759e75a85b729",
-    ),
-    (
-        "LICENSES.md",
-        1_333,
-        "1b8f070366303361f1abf172ed67988fe49c5883c833f2d59978b03ff15d8183",
-    ),
-    (
-        "LICENSE-nashorn.txt",
-        19_274,
-        "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726",
-    ),
-    (
-        "ADDITIONAL_LICENSE_INFO-nashorn.txt",
-        2_086,
-        "69369283a3e40c098832bf4fd4fe38c7b780679a2a58d8f32fa892f639ed8424",
-    ),
-];
+/// Java 8's JavaScript runner, for `esys/legacy`.
+pub const LEGACY_SHELL: &str = "jdk.nashorn.tools.Shell";
 
 /// Java 9+ module options preserved together with their following argument (or `=value`).
 pub const KEEP_WITH_VALUE: &[&str] = &[
@@ -166,7 +113,7 @@ pub const LAUNCH_OPTIONS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Stderr line prefixes forwarded from headless Nashorn scripts to the caller callback.
+/// Stderr line prefixes of the headless tools that are passed on to the caller.
 const SCRIPT_PREFIXES: &[&str] = &["PROGRESS", "DONE", "ERR", "OK", "RESULT", "SAMPLE", "NOTE"];
 
 /// Launch recipe parsed from `E-Sys.bat` or constructed from [`builtin_spec`].
@@ -317,170 +264,29 @@ pub fn java_major(esys_dir: &Path) -> Option<u32> {
     parse_java_major(caps.get(1)?.as_str())
 }
 
-/// Return `-Dnashorn.args=--no-deprecation-warning` ONLY on Java 11–14.
-/// Java 8 refuses to start with it, and standalone Nashorn (Java 15+) does not warn.
-pub fn nashorn_options(java_ver: u32) -> Vec<String> {
-    if (11..=NASHORN_LAST).contains(&java_ver) {
-        vec!["-Dnashorn.args=--no-deprecation-warning".to_string()]
+/// Does an E-Sys with this Java version get the agent (`true`), or the scripts for E-Sys 3.x?
+pub fn uses_agent(java_ver: u32) -> bool {
+    java_ver == 0 || java_ver >= AGENT_JAVA
+}
+
+/// `<install>\esys\openlauncher-agent.jar`
+pub fn agent_jar(paths: &Paths) -> PathBuf {
+    paths.esys_scripts.join(AGENT_JAR)
+}
+
+/// Check the E-Sys JRE's Java version (`0` = unknown) and that what it needs of ours is installed.
+pub fn check_java(paths: &Paths) -> Result<u32> {
+    let j = java_major(Path::new(&paths.cfg.esys_dir)).unwrap_or(0);
+    let need = if uses_agent(j) {
+        agent_jar(paths)
     } else {
-        Vec::new()
-    }
-}
-
-/// Nashorn Shell main class for `java_ver`.
-pub fn shell_class(java_ver: u32) -> &'static str {
-    if java_ver <= NASHORN_LAST {
-        BUILTIN_SHELL
-    } else {
-        STANDALONE_SHELL
-    }
-}
-
-// ------------------------------------------------------------------ standalone Nashorn (Java 15+)
-
-/// Workspace destination for downloaded standalone Nashorn jars (`<workspace>\lib\nashorn`).
-pub fn nashorn_download_dir(workspace: &Path) -> PathBuf {
-    workspace.join("lib").join("nashorn")
-}
-
-fn jars_in(folder: &Path) -> Vec<PathBuf> {
-    let Ok(rd) = fs::read_dir(folder) else {
-        return Vec::new();
+        paths.esys_scripts.join("legacy").join("bootstrap.js")
     };
-    let mut jars: Vec<PathBuf> = rd
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| {
-            p.is_file()
-                && p.file_name()
-                    .and_then(|n| n.to_str())
-                    .map(|n| {
-                        let low = n.to_ascii_lowercase();
-                        low.ends_with(".jar") && !low.ends_with("-sources.jar")
-                    })
-                    .unwrap_or(false)
-        })
-        .collect();
-    jars.sort_by(|a, b| a.to_string_lossy().cmp(&b.to_string_lossy()));
-    let has_core = jars.iter().any(|j| {
-        j.file_name()
-            .and_then(|n| n.to_str())
-            .map(|n| n.starts_with("nashorn-core-"))
-            .unwrap_or(false)
-    });
-    if has_core {
-        jars
-    } else {
-        Vec::new()
-    }
-}
-
-fn downloaded_ok(folder: &Path) -> bool {
-    NASHORN_FILES.iter().all(|(name, size, _sha)| {
-        let p = folder.join(name);
-        fs::metadata(&p)
-            .map(|m| m.is_file() && m.len() == *size)
-            .unwrap_or(false)
-    })
-}
-
-/// Locate standalone Nashorn jars: checks `<root>\lib\nashorn` (git clone) first, then
-/// `<workspace>\lib\nashorn` (downloaded copy, verified for presence + sizes). Excludes
-/// `*-sources.jar`. Returns `None` if neither is usable.
-pub fn nashorn_jars(root: &Path, workspace: &Path) -> Option<Vec<PathBuf>> {
-    let repo_jars = jars_in(&root.join("lib").join("nashorn"));
-    if !repo_jars.is_empty() {
-        return Some(repo_jars);
-    }
-    let dl = nashorn_download_dir(workspace);
-    if downloaded_ok(&dl) {
-        let dl_jars = jars_in(&dl);
-        if !dl_jars.is_empty() {
-            return Some(dl_jars);
-        }
-    }
-    None
-}
-
-pub(crate) fn ensure_nashorn_with<F>(
-    root: &Path,
-    workspace: &Path,
-    mut out: impl FnMut(&str),
-    mut fetch: F,
-) -> Result<Vec<PathBuf>>
-where
-    F: FnMut(&str, usize) -> Result<Vec<u8>>,
-{
-    if let Some(jars) = nashorn_jars(root, workspace) {
-        return Ok(jars);
-    }
-    let d = nashorn_download_dir(workspace);
-    let tmp = workspace.join("lib").join("nashorn.download");
-    let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp)?;
-
-    let total: u64 = NASHORN_FILES.iter().map(|(_, sz, _)| *sz).sum();
-    out(&format!(
-        "This E-Sys runs on Java 15 or newer: downloading the standalone Nashorn ({} KB) from the Open CAFD Map repository (once)",
-        total / 1024
-    ));
-
-    let dl_result: Result<()> = (|| {
-        for &(name, size, sha) in NASHORN_FILES {
-            let url = format!("{NASHORN_BASE_URL}{name}");
-            let data = fetch(&url, size as usize).map_err(|e| {
-                anyhow!("Couldn't download the standalone Nashorn this E-Sys needs: {e}")
-            })?;
-            if data.len() as u64 != size || manifest::sha256_bytes(&data) != sha {
-                bail!("{name}: the download doesn't match its SHA-256; nothing was installed");
-            }
-            fs::write(tmp.join(name), &data)?;
-        }
-        Ok(())
-    })();
-
-    if let Err(e) = dl_result {
-        let _ = fs::remove_dir_all(&tmp);
-        return Err(e);
-    }
-
-    let _ = fs::remove_dir_all(&d);
-    if let Some(parent) = d.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    if let Err(e) = fs::rename(&tmp, &d) {
-        let _ = fs::remove_dir_all(&tmp);
-        return Err(e).with_context(|| {
-            format!(
-                "failed to install standalone Nashorn into {}",
-                d.display()
-            )
-        });
-    }
-    out(&format!("Standalone Nashorn installed in {}", d.display()));
-    nashorn_jars(root, workspace)
-        .ok_or_else(|| anyhow!("Standalone Nashorn jars missing after download"))
-}
-
-/// Ensure standalone Nashorn jars are present (downloading from `NASHORN_COMMIT` with SHA-256
-/// verification into `<workspace>\lib\nashorn` if needed).
-pub fn ensure_nashorn(
-    root: &Path,
-    workspace: &Path,
-    out: impl FnMut(&str),
-) -> Result<Vec<PathBuf>> {
-    ensure_nashorn_with(root, workspace, out, |url, limit| {
-        updater::http_get(url, limit, 30)
-    })
-}
-
-/// Check the E-Sys JRE's Java version. Java 15+ (E-Sys 26.x) has no Nashorn of its own and gets the
-/// standalone one, downloaded if this install has none. Returns the detected Java major version.
-pub fn check_java(paths: &Paths, out: impl FnMut(&str)) -> Result<u32> {
-    let esys_dir = Path::new(&paths.cfg.esys_dir);
-    let j = java_major(esys_dir).unwrap_or(0);
-    if j > NASHORN_LAST {
-        ensure_nashorn(&paths.root, &paths.workspace, out)?;
+    if !need.is_file() {
+        bail!(
+            "{} is missing: update or reinstall OpenLauncher.",
+            need.display()
+        );
     }
     Ok(j)
 }
@@ -535,7 +341,7 @@ pub fn builtin_spec(esys_dir: &Path, props: &HashMap<String, String>) -> BatSpec
         format!("-Dsun.java2d.uiScale={ui_scale}"),
     ];
     // E-Sys 26.x's own E-Sys.bat has it: its reflection needs it on Java 17
-    if java_major(esys_dir).unwrap_or(0) > NASHORN_LAST {
+    if java_major(esys_dir).unwrap_or(0) > 14 {
         vm_options.push("--add-opens=java.base/java.lang=ALL-UNNAMED".to_string());
     }
     BatSpec {
@@ -1006,35 +812,16 @@ pub fn splash_image(root: &Path) -> String {
     }
 }
 
-fn find_python_on_path() -> Option<PathBuf> {
-    let path_var = env::var_os("PATH")?;
-    let candidates: &[&str] = if cfg!(windows) {
-        &["pythonw.exe", "python.exe"]
-    } else {
-        &["python3", "python"]
-    };
-    for name in candidates {
-        for dir in env::split_paths(&path_var) {
-            let p = dir.join(name);
-            if p.is_file() {
-                return Some(p);
-            }
-        }
-    }
-    None
-}
-
 /// Build the full `javaw.exe` launch command, working directory, `BatSpec`, and Java major version.
 ///
-/// Includes all Appendix A `-Docm.*` properties plus `-Docm.exe` and `-Docm.root` for the Rust
-/// binary, while retaining `-Docm.tools` and optional `-Docm.python` for legacy compatibility.
+/// The `-Docm.*` properties are the agent's settings (`agent/src/openlauncher/agent/Props.java`).
 pub fn launch_command(
     paths: &Paths,
     exe_path: Option<&Path>,
 ) -> Result<(Vec<String>, PathBuf, BatSpec, u32)> {
     let esys_dir = Path::new(&paths.cfg.esys_dir);
     check_esys(esys_dir)?;
-    let java_ver = check_java(paths, |_| {})?;
+    let java_ver = check_java(paths)?;
     let props_map = config::esys_properties(esys_dir);
     let spec = launch_spec(esys_dir, &props_map);
 
@@ -1056,10 +843,6 @@ pub fn launch_command(
         "-Docm.launcher=1".to_string(),
         format!("-Docm.defs={}", paths.generated.display()),
         format!("-Docm.contrib={}", paths.contrib.display()),
-        format!(
-            "-Docm.agent={}",
-            paths.esys_scripts.join("agent.js").display()
-        ),
         format!("-Docm.log={}", paths.logs.join("agent.log").display()),
         format!("-Docm.series={}", paths.cfg.series),
         format!("-Docm.root={}", paths.root.display()),
@@ -1067,14 +850,10 @@ pub fn launch_command(
     if let Some(exe) = resolved_exe {
         ocm_props.push(format!("-Docm.exe={}", exe.display()));
     }
-    if let Some(py) = find_python_on_path() {
-        ocm_props.push(format!("-Docm.python={}", py.display()));
-    }
     ocm_props.extend([
         format!("-Docm.feature.labels={}", usize::from(paths.cfg.launch_labels)),
         format!("-Docm.feature.tools={}", usize::from(paths.cfg.launch_tools)),
         format!("-Docm.feature.backup={}", usize::from(paths.cfg.launch_backup)),
-        format!("-Docm.tools={}", paths.root.join("ocm").display()),
         format!("-Docm.cafdir={}", cafdir.display()),
         format!("-Docm.datadir={home}"),
         format!("-Docm.cheatdir={}", paths.cfg.cheat_sheets_dir),
@@ -1098,17 +877,22 @@ pub fn launch_command(
             esys_language_value(&paths.cfg.esys_language)
         ),
     ]);
-    ocm_props.extend(nashorn_options(java_ver));
     if paths.cfg.launch_labels && paths.cfg.launch_on_demand {
         ocm_props.push(format!("-Docm.runtime={}", paths.runtime_dir().display()));
     }
 
     let mut cp_entries: Vec<String> = Vec::new();
-    if java_ver > NASHORN_LAST {
-        if let Some(jars) = nashorn_jars(&paths.root, &paths.workspace) {
-            cp_entries.extend(jars.into_iter().map(|p| p.to_string_lossy().into_owned()));
-        }
-    }
+    let main: Vec<String> = if uses_agent(java_ver) {
+        cp_entries.push(agent_jar(paths).to_string_lossy().into_owned());
+        vec![AGENT_MAIN.to_string()]
+    } else {
+        let legacy = paths.esys_scripts.join("legacy");
+        ocm_props.push(format!("-Docm.agent={}", legacy.join("agent.js").display()));
+        vec![
+            LEGACY_SHELL.to_string(),
+            legacy.join("bootstrap.js").to_string_lossy().into_owned(),
+        ]
+    };
     cp_entries.extend(spec.classpath.iter().cloned());
 
     let mut cmd = Vec::new();
@@ -1118,14 +902,7 @@ pub fn launch_command(
     cmd.push("-cp".to_string());
     cmd.push(cp_entries.join(";"));
     cmd.push(format!("-splash:{}", splash_image(&paths.root)));
-    cmd.push(shell_class(java_ver).to_string());
-    cmd.push(
-        paths
-            .esys_scripts
-            .join("bootstrap.js")
-            .to_string_lossy()
-            .into_owned(),
-    );
+    cmd.extend(main);
 
     let cwd = spec.cwd.clone();
     Ok((cmd, cwd, spec, java_ver))
@@ -1168,7 +945,7 @@ fn format_cmdline_for_log(args: &[String]) -> String {
 }
 
 /// Start E-Sys (either clean boot via `E-Sys.bat` when `cfg.launch_clean` is true, or with the
-/// OpenLauncher Nashorn bootstrap and diagnostic `esys.log` header).
+/// OpenLauncher's agent and a diagnostic `esys.log` header).
 pub fn launch(paths: &Paths, exe_path: Option<&Path>) -> Result<Child> {
     let esys_dir = Path::new(&paths.cfg.esys_dir);
     if paths.cfg.launch_clean {
@@ -1238,15 +1015,8 @@ pub fn launch(paths: &Paths, exe_path: Option<&Path>) -> Result<Child> {
             spec.dropped.join(" ")
         )?;
     }
-    if java_ver > NASHORN_LAST {
-        let nashorn_from = nashorn_jars(&paths.root, &paths.workspace)
-            .and_then(|v| v.first().and_then(|p| p.parent().map(Path::to_path_buf)))
-            .unwrap_or_else(|| paths.root.join("lib").join("nashorn"));
-        writeln!(
-            lf,
-            "# standalone Nashorn from {}",
-            nashorn_from.display()
-        )?;
+    if !uses_agent(java_ver) {
+        writeln!(lf, "# E-Sys on Java {java_ver}: starting with the scripts in esys\\legacy")?;
     }
     let off = options_off(&paths.cfg);
     if !off.is_empty() {
@@ -1283,43 +1053,66 @@ pub fn launch(paths: &Paths, exe_path: Option<&Path>) -> Result<Child> {
     cmd.spawn().context("failed to start E-Sys (javaw.exe)")
 }
 
-/// Run a headless Nashorn script on E-Sys's classpath (`java.exe -Xmx2048m ...`).
+/// Decrypt CAFDs and the FA-to-FP mapping of the user's PSdZData with E-Sys's own PsdZ
+/// (`agent/src/openlauncher/agent/Decrypt.java`, which describes `args` and the exit code).
+pub fn decrypt(
+    paths: &Paths,
+    args: &[String],
+    log_file: Option<&Path>,
+    on_line: impl FnMut(&str),
+) -> Result<i32> {
+    run_tool(paths, "Decrypt", args, log_file, on_line)
+}
+
+/// Run one of the agent's headless tools (a class name in the agent, such as `Decrypt` or `LinkCheck`) on E-Sys's
+/// Java and classpath, without a window. For E-Sys 3.x: the script of that name in `esys/legacy`.
 ///
 /// Discards noisy PsdZ stdout; streams stderr line by line to `log_file` (when provided) and
 /// forwards lines starting with `PROGRESS`, `DONE`, `ERR`, `OK`, `RESULT`, `SAMPLE`, `NOTE` to
 /// `on_line`. Returns the process exit code.
-pub fn run_script(
+pub fn run_tool(
     paths: &Paths,
-    script: &Path,
+    tool: &str,
     args: &[String],
     log_file: Option<&Path>,
     mut on_line: impl FnMut(&str),
 ) -> Result<i32> {
     let esys_dir = Path::new(&paths.cfg.esys_dir);
     check_esys(esys_dir)?;
-    let java_ver = check_java(paths, |_| {})?;
+    let java_ver = check_java(paths)?;
     let props_map = config::esys_properties(esys_dir);
     let spec = launch_spec(esys_dir, &props_map);
 
     let java = esys_dir.join("jre").join("bin").join("java.exe");
     let mut cp_entries: Vec<String> = Vec::new();
-    if java_ver > NASHORN_LAST {
-        if let Some(jars) = nashorn_jars(&paths.root, &paths.workspace) {
-            cp_entries.extend(jars.into_iter().map(|p| p.to_string_lossy().into_owned()));
+    let mut main: Vec<String> = Vec::new();
+    let mut cmd = Command::new(&java);
+    if uses_agent(java_ver) {
+        // The heap is Java's default, a quarter of the computer's memory: Decrypt runs as many threads as fit in it.
+        cp_entries.push(agent_jar(paths).to_string_lossy().into_owned());
+        main.push(format!("openlauncher.agent.{tool}"));
+    } else {
+        let script = paths
+            .esys_scripts
+            .join("legacy")
+            .join(format!("{}.js", tool.to_ascii_lowercase()));
+        if !script.is_file() {
+            bail!("{tool} isn't available for E-Sys on Java {java_ver}");
         }
+        cmd.arg("-Xmx2048m");
+        main.extend([
+            LEGACY_SHELL.to_string(),
+            script.to_string_lossy().into_owned(),
+            "--".to_string(),
+        ]);
     }
     cp_entries.extend(spec.classpath.iter().cloned());
 
-    let mut cmd = Command::new(&java);
-    cmd.arg("-Xmx2048m")
-        .args(module_options(&spec))
+    cmd.args(module_options(&spec))
         .args(d_options(&spec))
-        .args(nashorn_options(java_ver))
         .arg("-cp")
         .arg(cp_entries.join(";"))
-        .arg(shell_class(java_ver))
-        .arg(script)
-        .arg("--")
+        .args(main)
         .args(args)
         .current_dir(&spec.cwd)
         .env_clear()
@@ -1405,7 +1198,6 @@ pub fn is_esys_running() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
     use tempfile::TempDir;
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
@@ -1440,209 +1232,72 @@ mod tests {
 
     // Ported from tests/test_esys_java.py :: Gate
     #[test]
-    fn test_java_8_to_14_always_start() {
-        for (ver_str, expected) in [("1.8.0_292", 8), ("11.0.15", 11), ("14.0.2", 14)] {
+    fn test_every_java_starts_without_a_setting() {
+        for (ver_str, expected) in [("1.8.0_292", 8), ("11.0.15", 11), ("14.0.2", 14), ("17.0.16", 17)] {
             let tmp = TempDir::new().unwrap();
             let esys_dir = tmp.path().join("esys");
             make_fake_esys(&esys_dir, ver_str, "25.10.03");
             let mut cfg = Config::default();
             cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
-            let paths = Paths::new(tmp.path().join("root"), cfg);
-            assert_eq!(check_java(&paths, |_| {}).unwrap(), expected);
+            let paths = Paths::new(repo_root(), cfg);
+            assert_eq!(check_java(&paths).unwrap(), expected);
         }
     }
 
     #[test]
-    fn test_java_17_needs_no_setting() {
+    fn test_agent_for_java_11_and_later_scripts_for_esys_3() {
+        assert!(!uses_agent(8));
+        for v in [0, 11, 14, 17, 21] {
+            assert!(uses_agent(v), "Java {v}");
+        }
+    }
+
+    /// The committed jar must be built from the committed sources (`agent/build.ps1` writes their fingerprint into it).
+    #[test]
+    fn test_agent_jar_is_built_from_its_sources() {
+        let root = repo_root();
+        let src = root.join("agent").join("src");
+        let mut files: Vec<(String, String)> = walkdir::WalkDir::new(&src)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().is_some_and(|x| x == "java"))
+            .map(|e| {
+                let name = e.path().strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+                (name, fs::read_to_string(e.path()).unwrap().replace("\r\n", "\n"))
+            })
+            .collect();
+        files.sort();
+        let mut all = String::new();
+        for (name, text) in &files {
+            all.push_str(&format!("{name}\n{text}\n"));
+        }
+        let want = crate::manifest::sha256_bytes(all.as_bytes());
+
+        let jar = File::open(root.join("esys").join(AGENT_JAR)).unwrap();
+        let mut zip = ZipArchive::new(jar).unwrap();
+        let mut mf = String::new();
+        zip.by_name("META-INF/MANIFEST.MF").unwrap().read_to_string(&mut mf).unwrap();
+        let mf = mf.replace("\r\n ", "");
+        let got = mf.lines().find_map(|l| l.strip_prefix("Source-SHA256: ")).unwrap_or("none");
+        assert_eq!(got.trim(), want, "esys/{AGENT_JAR} is not built from agent/src: run agent\\build.ps1 and commit the jar");
+
+        // only our own classes: nothing of BMW's, and no compile-only stand-ins
+        for i in 0..zip.len() {
+            let name = zip.by_index(i).unwrap().name().to_string();
+            assert!(name.starts_with("META-INF/") || name.starts_with("openlauncher/"), "{name}");
+        }
+    }
+
+    #[test]
+    fn test_missing_agent_is_said_before_anything_starts() {
         let tmp = TempDir::new().unwrap();
         let esys_dir = tmp.path().join("esys");
-        make_fake_esys(&esys_dir, "17.0.16", "26.04.02");
-
-        let root = repo_root();
+        make_fake_esys(&esys_dir, "17.0.16", "26.10.01");
         let mut cfg = Config::default();
         cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
-        cfg.workspace = tmp.path().join("ws").to_string_lossy().into_owned();
-
-        // uses repo lib/nashorn
-        if root.join("lib").join("nashorn").is_dir() {
-            let paths = Paths::new(&root, cfg);
-            assert_eq!(check_java(&paths, |_| {}).unwrap(), 17);
-        }
-    }
-
-    /// The Apply buttons (Cheat Sheet, FA Helper) work without "Try anyway" on the tested versions.
-    #[test]
-    fn test_apply_is_on_for_25_and_26() {
-        for (ver, tested) in [
-            ("25.10.03", true),
-            ("26.04.02", true),
-            ("26.10.01", true),
-            ("24.09.01", false),
-            ("27.03.00", false),
-            ("3.35.3", false),
-        ] {
-            assert_eq!(TESTED_ESYS.iter().any(|p| ver.starts_with(p)), tested, "{ver}");
-        }
-    }
-
-    /// Without a usable E-Sys.bat, a Java 17 E-Sys still gets --add-opens; older Java doesn't (Java 8 won't start).
-    #[test]
-    fn test_builtin_spec_add_opens_only_on_java_15_plus() {
-        for (java, esys_ver, want) in [
-            ("1.8.0_292", "3.35.3", false),
-            ("11.0.15", "25.10.03", false),
-            ("17.0.16", "26.10.01", true),
-        ] {
-            let tmp = TempDir::new().unwrap();
-            let esys_dir = tmp.path().join("esys");
-            make_fake_esys(&esys_dir, java, esys_ver);
-            let spec = builtin_spec(&esys_dir, &HashMap::new());
-            let has = spec
-                .vm_options
-                .contains(&"--add-opens=java.base/java.lang=ALL-UNNAMED".to_string());
-            assert_eq!(has, want, "Java {java}");
-        }
-    }
-
-    #[test]
-    fn test_runner_and_nashorn_options() {
-        assert_eq!(shell_class(8), BUILTIN_SHELL);
-        assert_eq!(shell_class(11), BUILTIN_SHELL);
-        assert_eq!(shell_class(14), BUILTIN_SHELL);
-        assert_eq!(shell_class(15), STANDALONE_SHELL);
-        assert_eq!(shell_class(17), STANDALONE_SHELL);
-
-        // -Dnashorn.args ONLY on Java 11-14 (NEVER Java 8 or 15+)
-        assert!(nashorn_options(8).is_empty());
-        assert_eq!(
-            nashorn_options(11),
-            vec!["-Dnashorn.args=--no-deprecation-warning"]
-        );
-        assert_eq!(
-            nashorn_options(14),
-            vec!["-Dnashorn.args=--no-deprecation-warning"]
-        );
-        assert!(nashorn_options(15).is_empty());
-        assert!(nashorn_options(17).is_empty());
-    }
-
-    // Ported from tests/test_esys_java.py :: Jars
-    #[test]
-    fn test_source_jars_never_on_the_classpath() {
-        let tmp = TempDir::new().unwrap();
-        let root = tmp.path().join("root");
-        let nashorn_dir = root.join("lib").join("nashorn");
-        fs::create_dir_all(nashorn_dir.join("src")).unwrap();
-        for f in [
-            "nashorn-core-15.7.jar",
-            "asm-7.3.1.jar",
-            "nashorn-core-15.7-sources.jar",
-            "README.md",
-        ] {
-            fs::write(nashorn_dir.join(f), b"").unwrap();
-        }
-        fs::write(
-            nashorn_dir.join("src").join("nashorn-core-15.7-sources.jar"),
-            b"",
-        )
-        .unwrap();
-
-        let jars = nashorn_jars(&root, &tmp.path().join("ws")).unwrap();
-        let names: Vec<String> = jars
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(names, vec!["asm-7.3.1.jar", "nashorn-core-15.7.jar"]);
-    }
-
-    #[test]
-    fn test_shipped_jars_and_table_match_repository() {
-        let root = repo_root();
-        let repo_nashorn = root.join("lib").join("nashorn");
-        if !repo_nashorn.is_dir() {
-            return;
-        }
-        // Check NASHORN_FILES matches every file in lib/nashorn/ byte-for-byte
-        for &(name, size, sha) in NASHORN_FILES {
-            let data = fs::read(repo_nashorn.join(name))
-                .unwrap_or_else(|e| panic!("missing {name}: {e}"));
-            assert_eq!(data.len() as u64, size, "size mismatch for {name}");
-            assert_eq!(manifest::sha256_bytes(&data), sha, "sha256 mismatch for {name}");
-        }
-        assert!(NASHORN_BASE_URL.contains(NASHORN_COMMIT));
-
-        let tmp = TempDir::new().unwrap();
-        let jars = nashorn_jars(&root, tmp.path()).unwrap();
-        let names: Vec<String> = jars
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        assert!(names.iter().any(|n| n == "nashorn-core-15.7.jar"));
-        assert!(!names.iter().any(|n| n.ends_with("-sources.jar")));
-    }
-
-    // Ported from tests/test_esys_java.py :: Download
-    #[test]
-    fn test_downloads_once_into_workspace() {
-        let repo_nashorn = repo_root().join("lib").join("nashorn");
-        if !repo_nashorn.is_dir() {
-            return;
-        }
-        let tmp = TempDir::new().unwrap();
-        let release_root = tmp.path().join("release-install-has-none");
-        let ws = tmp.path().join("ws");
-
-        assert!(nashorn_jars(&release_root, &ws).is_none());
-
-        let calls = Cell::new(0usize);
-        let serve = |url: &str, _limit: usize| -> Result<Vec<u8>> {
-            calls.set(calls.get() + 1);
-            let name = url.rsplit('/').next().unwrap();
-            Ok(fs::read(repo_nashorn.join(name))?)
-        };
-
-        let jars1 = ensure_nashorn_with(&release_root, &ws, |_| {}, serve).unwrap();
-        assert_eq!(calls.get(), NASHORN_FILES.len());
-        // Already there: no second download
-        let jars2 = ensure_nashorn_with(&release_root, &ws, |_| {}, serve).unwrap();
-        assert_eq!(calls.get(), NASHORN_FILES.len());
-        assert_eq!(jars1, jars2);
-
-        let dl_dir = nashorn_download_dir(&ws);
-        assert!(jars1.iter().all(|j| j.parent() == Some(dl_dir.as_path())));
-        assert!(jars1
-            .iter()
-            .any(|j| j.file_name().unwrap() == "nashorn-core-15.7.jar"));
-    }
-
-    #[test]
-    fn test_bad_download_installs_nothing_and_cleans_staging() {
-        let tmp = TempDir::new().unwrap();
-        let release_root = tmp.path().join("release-root");
-        let ws = tmp.path().join("ws");
-
-        let err = ensure_nashorn_with(&release_root, &ws, |_| {}, |_url, _limit| {
-            Ok(b"not a jar".to_vec())
-        })
-        .unwrap_err();
-        assert!(err.to_string().contains("SHA-256"));
-        assert!(nashorn_jars(&release_root, &ws).is_none());
-        assert!(!nashorn_download_dir(&ws).exists());
-        assert!(!ws.join("lib").join("nashorn.download").exists());
-    }
-
-    #[test]
-    fn test_no_connection_says_so() {
-        let tmp = TempDir::new().unwrap();
-        let release_root = tmp.path().join("release-root");
-        let ws = tmp.path().join("ws");
-
-        let err = ensure_nashorn_with(&release_root, &ws, |_| {}, |_url, _limit| {
-            bail!("can't reach GitHub")
-        })
-        .unwrap_err();
-        assert!(err.to_string().contains("can't reach GitHub"));
-        assert!(!ws.join("lib").join("nashorn.download").exists());
+        let paths = Paths::new(tmp.path().join("empty"), cfg);
+        let e = launch_command(&paths, None).unwrap_err().to_string();
+        assert!(e.contains(AGENT_JAR) && e.contains("reinstall"), "{e}");
     }
 
     // Ported from tests/test_esys_java.py :: Bat
@@ -1732,6 +1387,8 @@ mod tests {
         let root = tmp.path().join("root");
         fs::create_dir_all(root.join("assets")).unwrap();
         fs::write(root.join("assets").join("openlauncher.gif"), b"GIF89a").unwrap();
+        fs::create_dir_all(root.join("esys")).unwrap();
+        fs::write(root.join("esys").join(AGENT_JAR), b"PK").unwrap();
 
         let mut cfg = Config::default();
         cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
@@ -1746,46 +1403,35 @@ mod tests {
         assert!(cmd.contains(&"-Docm.launcher=1".to_string()));
         assert!(cmd.contains(&format!("-Docm.exe={}", fake_exe.display())));
         assert!(cmd.contains(&format!("-Docm.root={}", root.display())));
-        assert!(cmd.contains(&format!("-Docm.tools={}", root.join("ocm").display())));
-        assert!(cmd.contains(&"-Dnashorn.args=--no-deprecation-warning".to_string()));
         assert!(cmd.contains(&"-Dsun.java2d.uiScale=1.5".to_string()));
         assert!(cmd.contains(&"-Dsun.java2d.uiScale.enabled=true".to_string()));
         assert!(!cmd.contains(&"-Dsun.java2d.uiScale=auto".to_string()));
         assert!(cmd.contains(&format!("-Docm.runtime={}", paths.runtime_dir().display())));
         assert!(cmd.contains(&"-Docm.esysLanguage=en".to_string()));
-        assert!(cmd.contains(&BUILTIN_SHELL.to_string()));
+        assert_eq!(cmd.last().unwrap(), AGENT_MAIN);
+        let cp = &cmd[cmd.iter().position(|a| a == "-cp").unwrap() + 1];
+        assert_eq!(cp.split(';').next().unwrap(), agent_jar(&paths).to_string_lossy());
+        assert!(!cmd.iter().any(|a| a.to_ascii_lowercase().contains("nashorn")));
     }
 
     #[test]
-    fn test_launch_command_java17_puts_nashorn_first_and_omits_deprecation_flag() {
-        let root = repo_root();
-        if !root.join("lib").join("nashorn").is_dir() {
-            return;
-        }
+    fn test_launch_command_for_esys_26_and_3() {
         let tmp = TempDir::new().unwrap();
-        let esys_dir = tmp.path().join("esys26");
-        make_fake_esys(&esys_dir, "17.0.16", "26.04.02");
-
-        let mut cfg = Config::default();
-        cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
-        cfg.workspace = tmp.path().join("ws").to_string_lossy().into_owned();
-        cfg.launch_on_demand = false;
-        let paths = Paths::new(&root, cfg);
-
-        let (cmd, _cwd, _spec, jv) = launch_command(&paths, None).unwrap();
-        assert_eq!(jv, 17);
-        assert!(!cmd.contains(&"-Dnashorn.args=--no-deprecation-warning".to_string()));
-        assert!(!cmd.iter().any(|a| a.starts_with("-Docm.runtime=")));
-        assert!(cmd.contains(&"-Docm.testedEsys=25.,26.".to_string()));
-        assert!(cmd.contains(&STANDALONE_SHELL.to_string()));
-
-        let cp_idx = cmd.iter().position(|a| a == "-cp").unwrap();
-        let cp_val = &cmd[cp_idx + 1];
-        let first_entry = cp_val.split(';').next().unwrap();
-        assert!(
-            first_entry.to_ascii_lowercase().ends_with(".jar"),
-            "expected standalone nashorn jar first on classpath, got: {first_entry}"
-        );
+        for (java, esys, agent) in [("17.0.16", "26.04.02", true), ("1.8.0_292", "3.35.3", false)] {
+            let esys_dir = tmp.path().join(esys);
+            make_fake_esys(&esys_dir, java, esys);
+            let mut cfg = Config::default();
+            cfg.esys_dir = esys_dir.to_string_lossy().into_owned();
+            cfg.workspace = tmp.path().join("ws").to_string_lossy().into_owned();
+            cfg.launch_on_demand = false;
+            let paths = Paths::new(repo_root(), cfg);
+            let (cmd, _cwd, _spec, _jv) = launch_command(&paths, None).unwrap();
+            assert!(!cmd.iter().any(|a| a.starts_with("-Docm.runtime=")));
+            assert!(cmd.contains(&"-Docm.testedEsys=25.,26.".to_string()));
+            assert_eq!(cmd.contains(&AGENT_MAIN.to_string()), agent, "{esys}");
+            assert_eq!(cmd.contains(&LEGACY_SHELL.to_string()), !agent, "{esys}");
+            assert_eq!(cmd.iter().any(|a| a.starts_with("-Docm.agent=")), !agent, "{esys}");
+        }
     }
 
     #[test]

@@ -27,6 +27,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: build the agent that goes into the release
+        shell: pwsh
+        run: ./agent/build.ps1
       - run: cargo test --workspace --release --locked
       - run: cargo build --release --locked
       - run: target/release/OpenLauncher.exe check-names

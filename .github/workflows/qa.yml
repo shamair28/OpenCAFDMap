@@ -3,10 +3,10 @@ name: QA
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["Cargo.toml", "Cargo.lock", "crates/**", "ocm/**", "esys/**", "tests/**", "names/**", "definitions/**", "data/**",
+    paths: ["Cargo.toml", "Cargo.lock", "crates/**", "agent/**", "ocm/**", "esys/**", "tests/**", "names/**", "definitions/**", "data/**",
             ".github/workflows/qa.yml"]
   push:
-    paths: ["Cargo.toml", "Cargo.lock", "crates/**", "ocm/**", "esys/**", "tests/**", "names/**", "definitions/**", "data/**",
+    paths: ["Cargo.toml", "Cargo.lock", "crates/**", "agent/**", "ocm/**", "esys/**", "tests/**", "names/**", "definitions/**", "data/**",
             ".github/workflows/qa.yml"]
 jobs:
   tests:
@@ -14,6 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Agent builds from its sources, tests pass
+        shell: pwsh
+        run: ./agent/build.ps1
+      - name: The committed agent is the one these sources make
+        run: git checkout -- esys/openlauncher-agent.jar   # cargo test compares its fingerprint with agent/src
       - name: Rust workspace tests
         run: cargo test --workspace
       - uses: actions/setup-python@v5

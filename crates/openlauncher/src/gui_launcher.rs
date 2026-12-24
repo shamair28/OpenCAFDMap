@@ -1424,9 +1424,7 @@ impl LauncherApp {
         let ctx = ctx.clone();
         thread::spawn(move || {
             let run: Result<()> = (|| {
-                let java_ver = esys::check_java(&paths, |line| {
-                    send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
-                })?;
+                let java_ver = esys::check_java(&paths)?;
                 if paths.cfg.launch_labels {
                     runtime_defs::run_runtime_defs(
                         &paths.root,
@@ -1435,6 +1433,7 @@ impl LauncherApp {
                         true,
                         Some(&paths.cfg.series),
                         Some(&paths.cfg.esys_dir),
+                        None,
                         &mut |line| {
                             send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
                         },
