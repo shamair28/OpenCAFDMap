@@ -1,7 +1,8 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.psdz.PsdzConfiguration;
-import com.bmw.esys.domain.psdz.PsdzLogic;
+import com.bmw.esys.domain.ConnectionProperties;
+import com.bmw.esys.domain.jaxb.svt.TSVT;
+import com.bmw.psdz.api.VehicleId;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.OutputStream;
@@ -16,12 +17,54 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 
-/** Reading the user's own PSdZData with E-Sys's own PsdZ. The decrypted files stay in the workspace on this computer. */
+/**
+ * E-Sys's own PsdZ: reading the user's PSdZData (the decrypted files stay in the workspace on this computer), target SVTs, and the connection to the car.
+ * The way in differs between E-Sys versions: {@link Psdz25} for 25.x and 26.x, {@link Psdz3} for 3.x.
+ */
 final class Psdz {
   private Psdz() { }
 
+  abstract static class Api {
+    /** Loads the PSdZData, in a process that isn't a running E-Sys (that one has done it). */
+    abstract void start() throws Exception;
+
+    /** the folder with "psdzdata" in it */
+    abstract File root() throws Exception;
+
+    abstract Document decrypt(File f) throws Exception;
+
+    /** the SVT a car with this vehicle order should have at an I-step */
+    abstract TSVT target(Orders.Order o, String iStep) throws Exception;
+
+    abstract String[] iSteps(Orders.Order o) throws Exception;
+
+    // ---- the connection E-Sys has to a car
+
+    abstract boolean connected() throws Exception;
+
+    abstract void disconnect() throws Exception;
+
+    /** opens the connection again as it was */
+    abstract void reconnect() throws Exception;
+
+    /** what E-Sys connected with; null: not known here */
+    abstract ConnectionProperties connection() throws Exception;
+
+    /** another way E-Sys names the car it's connected to, next to its gateway VIN */
+    abstract String vehicleInfo(ConnectionProperties c);
+
+    /** the cars E-Sys's Open Connection dialog found; null: not kept */
+    abstract VehicleId[] knownCars() throws Exception;
+
+    /** searches the network for cars, as E-Sys's Open Connection dialog does: slow */
+    abstract VehicleId[] findCars() throws Exception;
+  }
+
+  /** {@code PsdzConfiguration.getInstance()} tells: E-Sys 3.35 has a class of that name too, without it */
+  static final Api API = Esys.hasMethod("com.bmw.esys.domain.psdz.PsdzConfiguration", "getInstance") ? new Psdz25() : new Psdz3();
+
   static File cafdFolder() throws Exception {
-    return new File(PsdzConfiguration.getInstance().getRoot(), "psdzdata" + File.separator + "swe" + File.separator + "cafd");
+    return new File(API.root(), "psdzdata" + File.separator + "swe" + File.separator + "cafd");
   }
 
   /** the CAFD's file in PSdZData (it may not exist) */
@@ -30,7 +73,7 @@ final class Psdz {
   }
 
   static Document decrypt(File f) throws Exception {
-    return PsdzLogic.getInstance().decryptVerifyCAF(f);
+    return API.decrypt(f);
   }
 
   private static final TransformerFactory FACTORY = TransformerFactory.newInstance();

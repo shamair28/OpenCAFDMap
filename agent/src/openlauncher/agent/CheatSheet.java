@@ -3,11 +3,6 @@ package openlauncher.agent;
 import com.bmw.esys.commons.format.IFormat;
 import com.bmw.esys.commons.format.SimpleEnumerationFormat;
 import com.bmw.esys.commons.format.TValueFormat;
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
-import com.bmw.esys.domain.jaxb.caf1.TData;
-import com.bmw.esys.domain.jaxb.caf1.TDatagroup;
-import com.bmw.esys.domain.jaxb.caf1.TFunction;
-import com.bmw.esys.domain.jaxb.caf1.TInterpretations;
 import com.bmw.esys.gui.AbstractView;
 import com.bmw.esys.gui.component.AttributeWrapper;
 import com.bmw.esys.gui.component.DefaultValidatingTreeNode;
@@ -188,7 +183,7 @@ final class CheatSheet {
 
   static final class Hit {
     DefaultValidatingTreeNode node;
-    TFunction function;
+    Caf.Function function;
     String group;
   }
 
@@ -207,27 +202,28 @@ final class CheatSheet {
   static Index index(JTree tree) {
     Index x = new Index();
     TreeNode root = (TreeNode) tree.getModel().getRoot();
-    Caf1 caf = (Caf1) TreeWatch.document(tree);
-    x.id = Labeller.Id.of(caf);
-    x.ecu = caf.getSweHeader() == null ? "" : String.valueOf(caf.getSweHeader().getEcuName());
+    Caf caf = Caf.MODEL.caf(TreeWatch.document(tree));
+    x.id = caf.id();
+    x.ecu = caf.ecu() == null ? "" : caf.ecu();
     for (int i = 0; i < root.getChildCount(); i++) {
       DefaultValidatingTreeNode data = child(root, i);
-      if (data == null || !(data.getUserObjectNoWrapper() instanceof TData)) continue;
+      if (data == null || !Caf.MODEL.isData(data.getUserObjectNoWrapper())) continue;
       for (int d = 0; d < data.getChildCount(); d++) {
         DefaultValidatingTreeNode gn = child(data, d);
-        if (gn == null || !(gn.getUserObjectNoWrapper() instanceof TDatagroup)) continue;
-        TDatagroup g = (TDatagroup) gn.getUserObjectNoWrapper();
-        String addr = String.valueOf(g.getAddress()).toUpperCase(Locale.ROOT);
+        Caf.Group g = gn == null ? null : Caf.MODEL.group(gn.getUserObjectNoWrapper());
+        if (g == null) continue;
+        String addr = String.valueOf(g.address()).toUpperCase(Locale.ROOT);
         for (int c = 0; c < gn.getChildCount(); c++) {
           TreeNode list = gn.getChildAt(c);
           for (int k = 0; k < list.getChildCount(); k++) {
             DefaultValidatingTreeNode fn = child(list, k);
-            if (fn == null || !(fn.getUserObjectNoWrapper() instanceof TFunction)) continue;
+            Caf.Function f = fn == null ? null : Caf.MODEL.function(fn.getUserObjectNoWrapper());
+            if (f == null) continue;
             Hit h = new Hit();
             h.node = fn;
-            h.function = (TFunction) fn.getUserObjectNoWrapper();
-            h.group = g.getName() == null ? "" : g.getName();
-            x.functions.put(addr + "|" + Labeller.start(h.function) + "|" + Labeller.end(h.function) + "|" + Labeller.mask(h.function), h);
+            h.function = f;
+            h.group = g.name() == null ? "" : g.name();
+            x.functions.put(addr + "|" + f.start() + "|" + f.end() + "|" + f.mask(), h);
           }
         }
       }
@@ -270,7 +266,7 @@ final class CheatSheet {
   static final class Check {
     Step step;
     Hit hit;
-    TFunction.CondParam value;
+    Caf.Value value;
     Status status = Status.NO_FUNCTION;
     String name = "", current = "", target, hex, customHex;
   }
@@ -282,24 +278,22 @@ final class CheatSheet {
     r.target = s.value;
     r.hit = ix.functions.get(s.addr + "|" + s.start + "|" + s.end + "|" + s.mask);
     if (r.hit == null) return r;
-    TFunction f = r.hit.function;
-    r.name = f.getName() == null ? "" : f.getName();
-    TInterpretations read = f.getInterpretation();
-    String cur = read == null ? "" : Labeller.hex(read.getValues());
-    r.current = showHex(cur) + (read == null || Text.blank(read.getParamName()) ? "" : "  " + read.getParamName());
+    Caf.Function f = r.hit.function;
+    r.name = f.name() == null ? "" : f.name();
+    Caf.Value read = f.read();
+    String cur = read == null ? "" : read.code();
+    r.current = showHex(cur) + (read == null || Text.blank(read.name()) ? "" : "  " + read.name());
     String hex = sheetHex(s.value), want = normName(s.value);
-    if (f.getCondParam() != null) {
-      for (TFunction.CondParam p : f.getCondParam()) {
-        String h = Labeller.hex(p.getValues()), n = p.getParamName() == null ? "" : p.getParamName();
-        if (hex != null ? Text.pad(hex, h.length()).equals(h) : normName(valueName(n)).equals(want) || normName(n).equals(want)) {
-          r.value = p;
-          r.hex = h;
-          break;
-        }
+    for (Caf.Value p : f.values()) {
+      String h = p.code(), n = p.name() == null ? "" : p.name();
+      if (hex != null ? Text.pad(hex, h.length()).equals(h) : normName(valueName(n)).equals(want) || normName(n).equals(want)) {
+        r.value = p;
+        r.hex = h;
+        break;
       }
     }
     if (r.value != null) {
-      r.target = showHex(r.hex) + "  " + r.value.getParamName();
+      r.target = showHex(r.hex) + "  " + r.value.name();
       r.status = r.hex.equals(cur) ? Status.SET : Status.OK;
       return r;
     }
@@ -344,7 +338,7 @@ final class CheatSheet {
   private static DefaultMutableTreeNode valueNode(DefaultValidatingTreeNode function, Class<? extends IFormat> format) {
     for (int i = 0; i < function.getChildCount(); i++) {
       DefaultValidatingTreeNode c = child(function, i);
-      if (c == null || !(c.getUserObjectNoWrapper() instanceof TInterpretations)) continue;
+      if (c == null || !Caf.MODEL.isRead(c.getUserObjectNoWrapper())) continue;
       for (int j = 0; j < c.getChildCount(); j++) {
         if (!(c.getChildAt(j) instanceof DefaultMutableTreeNode)) continue;
         DefaultMutableTreeNode n = (DefaultMutableTreeNode) c.getChildAt(j);
@@ -365,9 +359,9 @@ final class CheatSheet {
   static void apply(Esys esys, JTree tree, Check r) throws Exception {
     DefaultMutableTreeNode node = valueNode(r.hit.node, SimpleEnumerationFormat.class);
     if (node == null) throw new IllegalStateException("no value selector for " + r.name);
-    String name = r.value.getParamName();
-    for (TFunction.CondParam p : r.hit.function.getCondParam())
-      if (p != r.value && name.equals(p.getParamName()) && !Labeller.hex(p.getValues()).equals(r.hex))
+    String name = r.value.name();
+    for (Caf.Value p : r.hit.function.values())
+      if (name.equals(p.name()) && !p.code().equals(r.hex))
         throw new IllegalStateException("two values of " + r.name + " share the name '" + name + "'; pick it by hand");
     TreePath path = select(tree, node);
     esys.setFdlValue(node.getUserObject(), name);
@@ -392,7 +386,7 @@ final class CheatSheet {
       String t = r.customHex.replaceAll("(..)(?!$)", "$1" + Matcher.quoteReplacement(sep));
       try {
         Object v = format.parseObject(t);
-        if (v instanceof com.bmw.esys.domain.jaxb.caf1.TValue && Labeller.hex((com.bmw.esys.domain.jaxb.caf1.TValue) v).equals(r.customHex)) { text = t; break; }
+        if (r.customHex.equals(Caf.MODEL.code(v))) { text = t; break; }
       } catch (Exception e) {
         // not this separator
       }
@@ -400,7 +394,7 @@ final class CheatSheet {
     if (text == null) throw new IllegalStateException("E-Sys did not accept the value for " + r.name);
     TreePath path = select(tree, node);
     esys.setFdlValue(w, text);
-    if (!Labeller.hex(r.hit.function.getInterpretation().getValues()).equals(r.customHex)) throw new IllegalStateException("E-Sys did not take the value for " + r.name);
+    if (!r.hit.function.read().code().equals(r.customHex)) throw new IllegalStateException("E-Sys did not take the value for " + r.name);
     DefaultTreeModel model = (DefaultTreeModel) tree.getModel();
     TreeNode parent = node.getParent();
     for (int k = 0; k < parent.getChildCount(); k++) model.nodeChanged(parent.getChildAt(k));
@@ -437,7 +431,7 @@ final class CheatSheet {
   JComponent view() { return split; }
 
   static JTree findTree(Component c) {
-    if (c instanceof JTree && TreeWatch.document((JTree) c) instanceof Caf1) return (JTree) c;
+    if (c instanceof JTree && Caf.MODEL.caf(TreeWatch.document((JTree) c)) != null) return (JTree) c;
     if (c instanceof Container) {
       for (Component k : ((Container) c).getComponents()) {
         JTree t = findTree(k);
@@ -516,11 +510,6 @@ final class CheatSheet {
     JButton go = new JButton(Props.tr("Go to", "转到")), apply = new JButton(Props.tr("Apply", "应用"));
     go.setToolTipText("Select this function in the FDL tree (the selected step, or the first one)");
     apply.setToolTipText("Pick these values in the FDL editor (only the open NCD changes; save and code in E-Sys as usual)");
-    if (!Props.applyAllowed()) {
-      apply.setEnabled(false);
-      apply.setToolTipText("Apply is off on E-Sys " + Props.versionText() + ": OpenLauncher wasn't tested with this version. Tick \"Try anyway\" in OpenLauncher and "
-          + "restart E-Sys to use it.");
-    }
     JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
     actions.add(go);
     actions.add(apply);
@@ -655,7 +644,7 @@ final class CheatSheet {
       return;
     }
     try {
-      boolean same = t == tree && index != null && index.id.tag().equals(Labeller.Id.of((Caf1) TreeWatch.document(t)).tag());
+      boolean same = t == tree && index != null && index.id.tag().equals(Caf.MODEL.caf(TreeWatch.document(t)).id().tag());
       if (sheets == null) sheets = loadSheets(Props.dir("contrib"), Props.dir("cheatdir"));
       tree = t;
       if (!same) { index = index(t); status.setText(" "); }

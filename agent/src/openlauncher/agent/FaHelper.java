@@ -1,12 +1,10 @@
 package openlauncher.agent;
 
+import com.bmw.esys.domain.AbstractLogicCommon;
 import com.bmw.esys.domain.fa.FalLogic;
-import com.bmw.esys.domain.jaxb.fal.TFaList;
-import com.bmw.esys.domain.jaxb.fal.TStandardFA;
 import com.bmw.esys.domain.jaxb.svt.TECU;
 import com.bmw.esys.domain.jaxb.svt.TProcessClass;
 import com.bmw.esys.domain.jaxb.svt.TSVK;
-import com.bmw.esys.domain.psdz.PsdzLogic;
 import com.bmw.esys.gui.AbstractTreeController;
 import com.bmw.esys.gui.DefaultFileHandlingController;
 import java.awt.BorderLayout;
@@ -22,7 +20,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -53,7 +50,6 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableColumnModel;
-import javax.xml.namespace.QName;
 import javax.xml.transform.stream.StreamSource;
 
 /**
@@ -92,7 +88,7 @@ final class FaHelper {
 
   /** an FA document in one of E-Sys's modules (Coding's vehicle order, the FA editor) */
   static final class Open {
-    FalLogic logic;
+    AbstractLogicCommon logic;
     DefaultFileHandlingController files;
     String module;
 
@@ -101,15 +97,19 @@ final class FaHelper {
       return m.contains("coding") ? "Coding" : m.contains("fa") ? "FA editor" : module.isEmpty() ? "E-Sys" : module;
     }
 
-    TFaList model() { return (TFaList) logic.getModel(); }
+    /** null: the module has no FA open */
+    Orders model() { return Orders.of(logic.getModel()); }
 
     /** the FA that's active in the list, or its first one */
-    TFaList.Id active() {
-      TFaList.Id id = logic.getActivatedFa();
-      if (id != null) return id;
-      TFaList m = model();
-      return m == null || m.getId().isEmpty() ? null : m.getId().get(0);
+    Orders.Order active() {
+      Orders.Order o = Orders.KIND.active(logic);
+      if (o != null) return o;
+      Orders m = model();
+      return m == null || m.orders().isEmpty() ? null : m.orders().get(0);
     }
+
+    /** the active FA's place in the list */
+    int activeIndex() { return Math.max(0, model().orders().indexOf(active())); }
   }
 
   /** every FA document E-Sys's modules hold, those with an FA in it first */
@@ -118,10 +118,10 @@ final class FaHelper {
     Set<Object> seen = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     esys.walkModules((o, module) -> {
       if (!(o instanceof AbstractTreeController)) return true;
-      Object l = ((AbstractTreeController) o).getLogic();
+      AbstractLogicCommon l = Esys.logic(o);
       if (l instanceof FalLogic && seen.add(l)) {
         Open x = new Open();
-        x.logic = (FalLogic) l;
+        x.logic = l;
         x.module = module;
         Object fh = Esys.get(o, AbstractTreeController.class, "fileHandling");
         x.files = fh instanceof DefaultFileHandlingController ? (DefaultFileHandlingController) fh : null;
@@ -131,39 +131,6 @@ final class FaHelper {
     });
     with.addAll(without);
     return with;
-  }
-
-  static final Jaxb<TFaList> FA_LIST = new Jaxb<>(TFaList.class, new QName("", "faList"));
-
-  static FaTables.Order read(TFaList.Id id) {
-    FaTables.Order o = new FaTables.Order();
-    TStandardFA f = id == null || id.getFa() == null ? null : id.getFa().getStandardFA();
-    if (f == null) return o;
-    if (f.getSeries() != null) o.series = f.getSeries();
-    if (f.getTypeKey() != null) o.typeKey = f.getTypeKey();
-    if (f.getTimeCriteria() != null) o.timeCriteria = f.getTimeCriteria();
-    if (f.getSaCodes() != null) for (String c : f.getSaCodes().getSaCode()) o.sa.add(c.trim());
-    if (f.getHoCodes() != null) for (String c : f.getHoCodes().getHoCode()) o.ho.add(c.trim());
-    if (f.getECodes() != null) for (String c : f.getECodes().getECode()) o.e.add(c.trim());
-    return o;
-  }
-
-  /** writes the edited order into an FA */
-  static void write(TFaList.Id id, FaTables.Order o) {
-    TStandardFA f = id.getFa().getStandardFA();
-    f.setTypeKey(o.typeKey);
-    if (!o.timeCriteria.isEmpty()) f.setTimeCriteria(o.timeCriteria);
-    if (f.getSaCodes() == null) f.setSaCodes(new TStandardFA.SaCodes());
-    if (f.getHoCodes() == null) f.setHoCodes(new TStandardFA.HoCodes());
-    if (f.getECodes() == null) f.setECodes(new TStandardFA.ECodes());
-    put(f.getSaCodes().getSaCode(), o.sa);
-    put(f.getHoCodes().getHoCode(), o.ho);
-    put(f.getECodes().getECode(), o.e);
-  }
-
-  private static void put(List<String> list, Collection<String> codes) {
-    list.clear();
-    list.addAll(codes);
   }
 
   // ---------------------------------------------------------------- PsdZ
@@ -188,9 +155,9 @@ final class FaHelper {
   }
 
   /** the CAFDs of the target SVT PsdZ calculates for an FA at an I-step: "ECU:id" -> CAFD */
-  static Map<String, Cafd> targetCafds(TFaList.Id id, String iStep) throws Exception {
+  static Map<String, Cafd> targetCafds(Orders.Order o, String iStep) throws Exception {
     Map<String, Cafd> out = new LinkedHashMap<>();
-    for (TECU e : PsdzLogic.getInstance().generateSvtTarget(id, iStep).getStandardSVT().getEcu()) {
+    for (TECU e : Psdz.API.target(o, iStep).getStandardSVT().getEcu()) {
       TSVK svk = e.getStandardSVK();
       if (svk == null) continue;
       for (TSVK.PartIdentification p : svk.getPartIdentification()) {
@@ -205,15 +172,13 @@ final class FaHelper {
     return out;
   }
 
-  static List<String> possibleISteps(TFaList.Id id) throws Exception {
-    return Arrays.asList(PsdzLogic.getInstance().getPossibleIStufe(FalLogic.getModelAsPsdz(id)));
-  }
+  static List<String> possibleISteps(Orders.Order o) throws Exception { return Arrays.asList(Psdz.API.iSteps(o)); }
 
   // ---------------------------------------------------------------- the view
 
   private Open source;
-  private TFaList list;
-  private TFaList.Id id;
+  private Orders list;
+  private Orders.Order id;
   private FaTables.Order base, order;
   private FaTables.Result result;
   private boolean loading;
@@ -416,13 +381,13 @@ final class FaHelper {
     return t.describe() + "   ·   " + (t.ista() ? "option list from Open CAFD Map's tables" : "KIS class lists only");
   }
 
-  private void show(TFaList newList, TFaList.Id newId, Open from, String label) throws java.io.IOException {
+  private void show(Orders newList, Orders.Order newId, Open from, String label) throws java.io.IOException {
     loading = true;
     try {
       list = newList;
       id = newId;
       source = from;
-      base = read(newId);
+      base = newId.read();
       order = base.copy();
       FaTables d = tables();
       List<String> keys = new ArrayList<>();
@@ -459,23 +424,23 @@ final class FaHelper {
     if (open.size() > 1) {                               // FAs open in more than one module: ask which
       String[] names = new String[open.size()];
       for (int i = 0; i < names.length; i++) {
-        String tk = read(open.get(i).active()).typeKey;
+        Orders.Order a = open.get(i).active();
+        String tk = a == null ? "" : a.read().typeKey;
         names[i] = (i + 1) + ". " + open.get(i).place() + " (" + (tk.isEmpty() ? "?" : tk) + ")";
       }
       Object pick = JOptionPane.showInputDialog(root, "E-Sys has an FA open in more than one place. Which one?", "FA Helper", JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
       if (pick == null) return;
       o = open.get(Arrays.asList(names).indexOf(pick));
     }
-    TFaList.Id active = o.active();
-    if (active == null) { status.setText("E-Sys's FA list has no FA to use."); return; }
+    if (o.active() == null) { status.setText("E-Sys's FA list has no FA to use."); return; }
     // work on a copy; its FA at the same position as E-Sys's active one
-    TFaList copy = FA_LIST.copy(o.model());
-    show(copy, copy.getId().get(clamp(o.model().getId().indexOf(active), copy.getId().size())), o, "E-Sys FA (" + o.place() + ")");
+    Orders copy = o.model().copy();
+    show(copy, at(copy, o.activeIndex()), o, "E-Sys FA (" + o.place() + ")");
     status.setText("Read E-Sys's FA (" + (order.typeKey.isEmpty() ? "?" : order.typeKey) + ", " + order.sa.size() + " options). Edits stay here until you Apply.");
     Log.log("FA Helper: read E-Sys's FA " + order.series + " " + order.typeKey);
   }
 
-  private static int clamp(int i, int size) { return Math.max(0, Math.min(i, size - 1)); }
+  private static Orders.Order at(Orders l, int i) { return l.orders().get(Math.max(0, Math.min(i, l.orders().size() - 1))); }
 
   private void openFile() {
     JFileChooser fc = new JFileChooser(faDir);
@@ -483,10 +448,10 @@ final class FaHelper {
     if (fc.showOpenDialog(root) != JFileChooser.APPROVE_OPTION) return;
     try {
       File f = fc.getSelectedFile();
-      TFaList l = FA_LIST.read(new StreamSource(f));
-      if (l.getId().isEmpty()) { status.setText("That file has no FA."); return; }
+      Orders l = Orders.KIND.read(new StreamSource(f));
+      if (l.orders().isEmpty()) { status.setText("That file has no FA."); return; }
       List<Open> open = open(esys);
-      show(l, l.getId().get(0), open.isEmpty() ? null : open.get(0), f.getName());            // Apply can still hand it to E-Sys's FA editor
+      show(l, l.orders().get(0), open.isEmpty() ? null : open.get(0), f.getName());            // Apply can still hand it to E-Sys's FA editor
       status.setText("Opened " + f.getName() + ".");
     } catch (Throwable x) {
       status.setText("Could not open the FA: " + Log.why(x));
@@ -495,17 +460,12 @@ final class FaHelper {
 
   private void apply() {
     if (order == null || source == null) return;
-    if (!Props.applyAllowed()) {
-      status.setText("Apply is off on E-Sys " + Props.versionText() + ": OpenLauncher wasn't tested with this version. Use Save FA as..., or tick \"Try anyway\" in "
-          + "OpenLauncher and restart E-Sys.");
-      return;
-    }
     current();
     try {
       applyTo(source, list, order);
-      list = FA_LIST.copy(source.model());
-      id = list.getId().get(clamp(source.model().getId().indexOf(source.active()), list.getId().size()));
-      base = read(id);
+      list = source.model().copy();
+      id = at(list, source.activeIndex());
+      base = id.read();
       bApply.setEnabled(false);
       status.setText("Applied to E-Sys's FA. Save it or write it in E-Sys as usual.");
       Log.log("FA Helper: applied FA " + order.typeKey + " (" + order.sa.size() + " options) to E-Sys's " + source.place());
@@ -516,12 +476,12 @@ final class FaHelper {
   }
 
   /** E-Sys's FA editor gets a copy of its document with this FA edited, shown the way E-Sys shows a changed document ("updated, not saved"). */
-  static void applyTo(Open o, TFaList fallback, FaTables.Order order) throws Exception {
-    TFaList model = o.model(), copy = FA_LIST.copy(model != null ? model : fallback);
-    TFaList.Id target = copy.getId().get(model == null ? 0 : clamp(model.getId().indexOf(o.active()), copy.getId().size()));
-    write(target, order);
-    o.logic.setModel(copy);
-    try { o.logic.activate(target); } catch (RuntimeException x) { /* a list with one FA has nothing to choose */ }
+  static void applyTo(Open o, Orders fallback, FaTables.Order order) throws Exception {
+    Orders model = o.model(), copy = (model != null ? model : fallback).copy();
+    Orders.Order target = at(copy, model == null ? 0 : o.activeIndex());
+    target.write(order);
+    o.logic.setModel(copy.model());
+    try { Orders.KIND.activate(o.logic, target); } catch (RuntimeException x) { /* a list with one FA has nothing to choose */ }
     if (o.files != null) o.files.openUpdated();
     else Log.log("FA Helper apply: no editor view found for the FA; E-Sys has the new FA but may show the old one until reopened");
   }
@@ -536,9 +496,9 @@ final class FaHelper {
     File out = fc.getSelectedFile();
     if (!out.getName().toLowerCase(Locale.ROOT).endsWith(".xml")) out = new File(out.getPath() + ".xml");
     try {
-      TFaList l = FA_LIST.copy(list);
-      write(l.getId().get(clamp(list.getId().indexOf(id), l.getId().size())), order);
-      try (OutputStream o = Files.newOutputStream(out.toPath())) { FA_LIST.write(l, o, true); }
+      Orders l = list.copy();
+      at(l, list.orders().indexOf(id)).write(order);
+      try (OutputStream o = Files.newOutputStream(out.toPath())) { l.write(o, true); }
       status.setText("Saved to " + out + ". Load it in E-Sys's FA editor or Coding.");
     } catch (Throwable x) {
       status.setText("Could not save: " + Log.why(x));
@@ -554,8 +514,8 @@ final class FaHelper {
     bCafd.setEnabled(false);
     status.setText("Calculating the target SVT with PsdZ (" + iStep + ")...");
     FaTables.Order o = order.copy(), was = base;
-    TFaList l = list;
-    int at = l.getId().indexOf(id);
+    Orders l = list;
+    int at = l.orders().indexOf(id);
     Ui.background("Check CAFDs", () -> {
       StringBuilder html = new StringBuilder();
       String note;
@@ -565,8 +525,11 @@ final class FaHelper {
         String msg = Log.why(x), shortMsg = msg.replaceAll("(?s)^.*Exception: ", "");
         html.setLength(0);
         html.append(item("#b42318", "✗ PsdZ couldn't calculate a target SVT: " + Text.html(shortMsg.substring(0, Math.min(300, shortMsg.length())))));
-        if (msg.contains("C019")) html.append(item("#555560", "• C019 usually means your psdzdata doesn't know this type key at this I-step."));
-        note = "PsdZ check failed.";
+        boolean tooNew = dataTooNew(x);
+        if (tooNew) html.append(item("#555560", "• " + DATA_TOO_NEW + " E-Sys can't calculate a target SVT with it either: use an older PSdZData or a newer E-Sys."));
+        else if (msg.contains("C019")) html.append(item("#555560", "• C019 usually means your psdzdata doesn't know this type key at this I-step."));
+        note = tooNew ? DATA_TOO_NEW : "PsdZ check failed.";
+        Log.log("FA Helper: no target SVT for " + o.typeKey + " @ " + iStep + ": " + (tooNew ? DATA_TOO_NEW + " " + root(x) : shortMsg));
       }
       String n = note;
       Ui.later(() -> {
@@ -578,14 +541,23 @@ final class FaHelper {
     });
   }
 
-  private static TFaList.Id with(TFaList l, int at, FaTables.Order o) throws Exception {
-    TFaList c = FA_LIST.copy(l);
-    TFaList.Id x = c.getId().get(clamp(at, c.getId().size()));
-    write(x, o);
+  static final String DATA_TOO_NEW = "This PSdZData is newer than this E-Sys can calculate with.";
+
+  private static Throwable root(Throwable x) {
+    for (int i = 0; i < 50 && x.getCause() != null; i++) x = x.getCause();
     return x;
   }
 
-  private String cafdReport(TFaList l, int at, FaTables.Order o, FaTables.Order was, String iStep, StringBuilder html) throws Exception {
+  /** PSdZData brings its own calculation (KIS): E-Sys 3.35 lacks parts that the one in current PSdZData calls. */
+  static boolean dataTooNew(Throwable x) { return root(x) instanceof LinkageError; }
+
+  private static Orders.Order with(Orders l, int at, FaTables.Order o) throws Exception {
+    Orders.Order x = at(l.copy(), at);
+    x.write(o);
+    return x;
+  }
+
+  private String cafdReport(Orders l, int at, FaTables.Order o, FaTables.Order was, String iStep, StringBuilder html) throws Exception {
     Map<String, Cafd> target = targetCafds(with(l, at, o), iStep);
     Map<String, List<String>> have = cafds();
     Map<String, String> missing = new LinkedHashMap<>();

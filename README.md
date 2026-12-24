@@ -154,9 +154,9 @@ Open CAFD Map **only runs inside an E-Sys it starts itself**: OpenLauncher's **S
 - When you open a CAFD that has no definition file yet, the agent decrypts it with E-Sys's own PsdZ to `workspace\runtime_cafd\` and runs `OpenLauncher.exe runtime-defs` on it, the same labelling code as **Build definitions**. Everything stays on your machine. **Apply names** refreshes these definitions too.
 - The agent also adds an **OpenLauncher** section to E-Sys's left navigation bar (below). It's only in E-Sys started by OpenLauncher.
 
-**E-Sys versions:** tested with E-Sys 26.04 and 26.10 (Java 17), 25.10 (Java 11) and 3.35.3 (Java 8). Labels (including definitions built on demand) work on all of them. E-Sys 3.x keeps an open CAFD in an older model and still gets the older scripts (`esys\legacy`). The OpenLauncher section (Compare NCD, Cheat Sheet) needs the navigation bar of E-Sys 25.x and 26.x.
+**E-Sys versions:** tested with E-Sys 26.04 and 26.10 (Java 17), 25.10 (Java 11) and 3.35.3 (Java 8). Labels (including definitions built on demand), the OpenLauncher section and the FA / SVT backup work on all of them. One limit on E-Sys 3.35: with a current PSdZData the FA Helper's **Check CAFDs** can't work, because E-Sys 3.35 itself can't calculate a target SVT with it.
 
-**Other E-Sys versions** (for example 22-24) are tried rather than blocked. `OpenLauncher.exe esys check-agent` tells what a version lacks. Labels, Compare NCD, the Cheat Sheet window and the FA/SVT backup run wherever E-Sys has what they need, and switch themselves off (with a line in `agent.log`) where it doesn't. Only Cheat Sheet **Apply**, which edits through E-Sys's FDL Editor, is held back on versions OpenLauncher wasn't tested with: tick **Try anyway** in OpenLauncher to allow it there.
+**Other E-Sys versions** (for example 22-24) are tried rather than blocked. `OpenLauncher.exe esys check-agent` tells what a version lacks. Every part runs wherever E-Sys has what it needs, and switches itself off (with a line in `agent.log`) where it doesn't.
 
 **Logs** are in `workspace\logs\`: `esys.log` (E-Sys's own output for the latest start, previous one in `esys.prev.log`; attach it to bug reports), `agent.log` (labels and tools), `runtime_defs.log` and `decrypt.log`. If E-Sys fails while starting, it closes instead of leaving the splash screen up, and OpenLauncher shows the reason.
 
@@ -220,7 +220,7 @@ E-Sys started by OpenLauncher has an **OpenLauncher** section at the bottom of i
 - **FA:** `FA\FABak\<series>_<last 7 of VIN>.xml`; **SVT:** `SVT\SVTBak\<series>_<last 7 of VIN>.xml`. The files are E-Sys's own FA / SVT XML, so **Load** opens them like any other.
 - **Covered:** Vehicle Order **Read** and SVT Actual **Read (VCM)** / **Read (ECU)** in Coding, and the FA and SVT editors. Files you **Load** aren't copied, and neither is the calculated SVT target.
 - **Older backups are kept:** if the backup for that car already exists with different content, it's renamed to `<name>_<date-time>.xml` first. Reading an unchanged car again doesn't add a copy.
-- **Log:** every backup is written to `agent.log`. Tested on E-Sys 25.x; on other versions (26.x included) it's tried too (see E-Sys versions above), so check the folders after your first read.
+- **Log:** every backup is written to `agent.log`. Tested in E-Sys 3.35, 25.x and 26.x with documents set as E-Sys does after a read, not yet with a car connected, so check the folders after your first read.
 
 ## BimmerCode Backup Editor
 OpenLauncher → **BimmerCode Backup Editor**. Pick a backup, find a parameter by name, stage values, and **Write new backup**. Your original backups are never modified. Every new backup is a byte copy with only the edited coding bytes changed, verified after writing. Read [docs/BC_EDITOR.md](docs/BC_EDITOR.md) before restoring one.
@@ -258,7 +258,7 @@ definitions\               contributed definition XMLs and cheat sheets   <- and
   community-cheatsheets\   public community cheat sheets (GPL-3.0, unchanged)
 definitions.json           definitions version + checksums (bumped by GitHub; used by the updater)
 data\                      FP criteria labels, SA option titles, ECU names, reference vehicles (contexts)
-esys\                      openlauncher-agent.jar: OpenLauncher's part inside E-Sys; legacy\: the scripts for E-Sys 3.x
+esys\                      openlauncher-agent.jar: OpenLauncher's part inside E-Sys
 agent\                     the agent's Java source, tests and build.ps1 (docs\AGENT.md)
 crates\                    the Rust source: ocm-core (library), openlauncher (the program)
 ocm\                       maintainer scripts that make the data\ tables (Python)

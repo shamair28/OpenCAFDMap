@@ -3,8 +3,7 @@
 //!
 //! The agent is compiled Java (`agent/`, built into `esys/openlauncher-agent.jar`): OpenLauncher runs E-Sys's own
 //! Java with E-Sys's own classpath, puts the jar in front of it and starts the jar's main class, which starts E-Sys.
-//! E-Sys 3.x (Java 8) keeps its CAFDs in other classes and still gets the older scripts in `esys/legacy`, run by the
-//! JavaScript engine that Java has built in.
+//! The same jar works in E-Sys 3.x (Java 8), 25.x (Java 11) and 26.x (Java 17).
 //!
 //! Safety guarantee: nothing is ever written into the E-Sys installation folder, no `-javaagent`
 //! or `JAVA_TOOL_OPTIONS` is used, none of E-Sys's classes are changed, and the agent refuses to run unless
@@ -49,20 +48,14 @@ pub const NO_WINDOW: u32 = 0x0800_0000;
 /// keep what was decrypted instead of failing the whole step.
 pub const DECRYPT_SOME_FAILED: i32 = 3;
 
-/// First Java version of the E-Sys versions the agent is made for (25.x: Java 11, 26.x: Java 17).
-pub const AGENT_JAVA: u32 = 11;
+/// The oldest Java the agent runs on (E-Sys 3.x: Java 8, 25.x: Java 11, 26.x: Java 17).
+pub const AGENT_JAVA: u32 = 8;
 
 /// The agent, relative to the install folder. Its source is in `agent/`.
 pub const AGENT_JAR: &str = "openlauncher-agent.jar";
 
 /// Main class for E-Sys started with the agent.
 pub const AGENT_MAIN: &str = "openlauncher.agent.Main";
-
-/// E-Sys version prefixes the in-E-Sys Apply tools were tested on.
-pub const TESTED_ESYS: &[&str] = &["25.", "26."];
-
-/// Java 8's JavaScript runner, for `esys/legacy`.
-pub const LEGACY_SHELL: &str = "jdk.nashorn.tools.Shell";
 
 /// Java 9+ module options preserved together with their following argument (or `=value`).
 pub const KEEP_WITH_VALUE: &[&str] = &[
@@ -264,24 +257,18 @@ pub fn java_major(esys_dir: &Path) -> Option<u32> {
     parse_java_major(caps.get(1)?.as_str())
 }
 
-/// Does an E-Sys with this Java version get the agent (`true`), or the scripts for E-Sys 3.x?
-pub fn uses_agent(java_ver: u32) -> bool {
-    java_ver == 0 || java_ver >= AGENT_JAVA
-}
-
 /// `<install>\esys\openlauncher-agent.jar`
 pub fn agent_jar(paths: &Paths) -> PathBuf {
     paths.esys_scripts.join(AGENT_JAR)
 }
 
-/// Check the E-Sys JRE's Java version (`0` = unknown) and that what it needs of ours is installed.
+/// Check the E-Sys JRE's Java version (`0` = unknown: tried) and that the agent is installed.
 pub fn check_java(paths: &Paths) -> Result<u32> {
     let j = java_major(Path::new(&paths.cfg.esys_dir)).unwrap_or(0);
-    let need = if uses_agent(j) {
-        agent_jar(paths)
-    } else {
-        paths.esys_scripts.join("legacy").join("bootstrap.js")
-    };
+    if j != 0 && j < AGENT_JAVA {
+        bail!("This E-Sys runs on Java {j}. OpenLauncher needs an E-Sys with Java {AGENT_JAVA} or newer.");
+    }
+    let need = agent_jar(paths);
     if !need.is_file() {
         bail!(
             "{} is missing: update or reinstall OpenLauncher.",
@@ -859,11 +846,6 @@ pub fn launch_command(
         format!("-Docm.cheatdir={}", paths.cfg.cheat_sheets_dir),
         format!("-Docm.main={}", spec.main),
         format!("-Docm.esysVersion={}", esys_version(esys_dir)),
-        format!("-Docm.testedEsys={}", TESTED_ESYS.join(",")),
-        format!(
-            "-Docm.tryUntested={}",
-            if paths.cfg.try_untested_esys { "1" } else { "0" }
-        ),
         format!(
             "-Docm.ui={}",
             if paths.cfg.ui_language == "zh-CN" {
@@ -881,18 +863,7 @@ pub fn launch_command(
         ocm_props.push(format!("-Docm.runtime={}", paths.runtime_dir().display()));
     }
 
-    let mut cp_entries: Vec<String> = Vec::new();
-    let main: Vec<String> = if uses_agent(java_ver) {
-        cp_entries.push(agent_jar(paths).to_string_lossy().into_owned());
-        vec![AGENT_MAIN.to_string()]
-    } else {
-        let legacy = paths.esys_scripts.join("legacy");
-        ocm_props.push(format!("-Docm.agent={}", legacy.join("agent.js").display()));
-        vec![
-            LEGACY_SHELL.to_string(),
-            legacy.join("bootstrap.js").to_string_lossy().into_owned(),
-        ]
-    };
+    let mut cp_entries = vec![agent_jar(paths).to_string_lossy().into_owned()];
     cp_entries.extend(spec.classpath.iter().cloned());
 
     let mut cmd = Vec::new();
@@ -902,7 +873,7 @@ pub fn launch_command(
     cmd.push("-cp".to_string());
     cmd.push(cp_entries.join(";"));
     cmd.push(format!("-splash:{}", splash_image(&paths.root)));
-    cmd.extend(main);
+    cmd.push(AGENT_MAIN.to_string());
 
     let cwd = spec.cwd.clone();
     Ok((cmd, cwd, spec, java_ver))
@@ -1015,9 +986,6 @@ pub fn launch(paths: &Paths, exe_path: Option<&Path>) -> Result<Child> {
             spec.dropped.join(" ")
         )?;
     }
-    if !uses_agent(java_ver) {
-        writeln!(lf, "# E-Sys on Java {java_ver}: starting with the scripts in esys\\legacy")?;
-    }
     let off = options_off(&paths.cfg);
     if !off.is_empty() {
         writeln!(lf, "# launch options off: {}", off.join(", "))?;
@@ -1065,7 +1033,7 @@ pub fn decrypt(
 }
 
 /// Run one of the agent's headless tools (a class name in the agent, such as `Decrypt` or `LinkCheck`) on E-Sys's
-/// Java and classpath, without a window. For E-Sys 3.x: the script of that name in `esys/legacy`.
+/// Java and classpath, without a window.
 ///
 /// Discards noisy PsdZ stdout; streams stderr line by line to `log_file` (when provided) and
 /// forwards lines starting with `PROGRESS`, `DONE`, `ERR`, `OK`, `RESULT`, `SAMPLE`, `NOTE` to
@@ -1079,40 +1047,21 @@ pub fn run_tool(
 ) -> Result<i32> {
     let esys_dir = Path::new(&paths.cfg.esys_dir);
     check_esys(esys_dir)?;
-    let java_ver = check_java(paths)?;
+    check_java(paths)?;
     let props_map = config::esys_properties(esys_dir);
     let spec = launch_spec(esys_dir, &props_map);
 
     let java = esys_dir.join("jre").join("bin").join("java.exe");
-    let mut cp_entries: Vec<String> = Vec::new();
-    let mut main: Vec<String> = Vec::new();
-    let mut cmd = Command::new(&java);
-    if uses_agent(java_ver) {
-        // The heap is Java's default, a quarter of the computer's memory: Decrypt runs as many threads as fit in it.
-        cp_entries.push(agent_jar(paths).to_string_lossy().into_owned());
-        main.push(format!("openlauncher.agent.{tool}"));
-    } else {
-        let script = paths
-            .esys_scripts
-            .join("legacy")
-            .join(format!("{}.js", tool.to_ascii_lowercase()));
-        if !script.is_file() {
-            bail!("{tool} isn't available for E-Sys on Java {java_ver}");
-        }
-        cmd.arg("-Xmx2048m");
-        main.extend([
-            LEGACY_SHELL.to_string(),
-            script.to_string_lossy().into_owned(),
-            "--".to_string(),
-        ]);
-    }
+    let mut cp_entries = vec![agent_jar(paths).to_string_lossy().into_owned()];
     cp_entries.extend(spec.classpath.iter().cloned());
 
+    // The heap is Java's default, a quarter of the computer's memory: Decrypt runs as many threads as fit in it.
+    let mut cmd = Command::new(&java);
     cmd.args(module_options(&spec))
         .args(d_options(&spec))
         .arg("-cp")
         .arg(cp_entries.join(";"))
-        .args(main)
+        .arg(format!("openlauncher.agent.{tool}"))
         .args(args)
         .current_dir(&spec.cwd)
         .env_clear()
@@ -1245,11 +1194,13 @@ mod tests {
     }
 
     #[test]
-    fn test_agent_for_java_11_and_later_scripts_for_esys_3() {
-        assert!(!uses_agent(8));
-        for v in [0, 11, 14, 17, 21] {
-            assert!(uses_agent(v), "Java {v}");
-        }
+    fn test_java_older_than_8_is_refused() {
+        let tmp = TempDir::new().unwrap();
+        make_fake_esys(tmp.path(), "1.7.0_80", "3.24.3");
+        let mut cfg = Config::default();
+        cfg.esys_dir = tmp.path().to_string_lossy().into_owned();
+        let err = check_java(&Paths::new(repo_root(), cfg)).unwrap_err().to_string();
+        assert!(err.contains("Java 7") && err.contains("Java 8 or newer"), "{err}");
     }
 
     /// The committed jar must be built from the committed sources (`agent/build.ps1` writes their fingerprint into it).
@@ -1417,7 +1368,7 @@ mod tests {
     #[test]
     fn test_launch_command_for_esys_26_and_3() {
         let tmp = TempDir::new().unwrap();
-        for (java, esys, agent) in [("17.0.16", "26.04.02", true), ("1.8.0_292", "3.35.3", false)] {
+        for (java, esys) in [("17.0.16", "26.04.02"), ("1.8.0_292", "3.35.3")] {
             let esys_dir = tmp.path().join(esys);
             make_fake_esys(&esys_dir, java, esys);
             let mut cfg = Config::default();
@@ -1427,10 +1378,10 @@ mod tests {
             let paths = Paths::new(repo_root(), cfg);
             let (cmd, _cwd, _spec, _jv) = launch_command(&paths, None).unwrap();
             assert!(!cmd.iter().any(|a| a.starts_with("-Docm.runtime=")));
-            assert!(cmd.contains(&"-Docm.testedEsys=25.,26.".to_string()));
-            assert_eq!(cmd.contains(&AGENT_MAIN.to_string()), agent, "{esys}");
-            assert_eq!(cmd.contains(&LEGACY_SHELL.to_string()), !agent, "{esys}");
-            assert_eq!(cmd.iter().any(|a| a.starts_with("-Docm.agent=")), !agent, "{esys}");
+            assert_eq!(cmd.last().unwrap(), AGENT_MAIN, "{esys}");
+            let cp = &cmd[cmd.iter().position(|a| a == "-cp").unwrap() + 1];
+            assert!(cp.starts_with(&*agent_jar(&paths).to_string_lossy()), "{esys}");
+            assert!(!cmd.iter().any(|a| a.to_ascii_lowercase().contains("nashorn") || a.ends_with(".js")), "{esys}");
         }
     }
 

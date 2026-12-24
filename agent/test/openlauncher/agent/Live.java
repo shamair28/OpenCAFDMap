@@ -1,9 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
-import com.bmw.esys.domain.jaxb.fal.TFaList;
-import com.bmw.esys.domain.jaxb.fp.TCategory;
-import com.bmw.esys.domain.jaxb.fp.TFzgProfil;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -150,9 +146,12 @@ public final class Live {
   private static void cheatSheet() throws Exception {
     open("FDLEditor", System.getProperty("live.ncd"));
     JTree tree = await("the NCD", 30, Live::fdlTree);
-    Caf1 caf = (Caf1) edt(() -> TreeWatch.document(tree));
-    int unnamed = edt(() -> { int n = 0; for (com.bmw.esys.domain.jaxb.caf1.TDatagroup g : caf.getData().getDatagroup()) if (!"SYSTEM".equals(g.getDatagroupClass()))
-      for (com.bmw.esys.domain.jaxb.caf1.TFunction f : g.getFunction()) if (".".equals(f.getName())) n++; return n; });
+    Caf caf = edt(() -> Caf.MODEL.caf(TreeWatch.document(tree)));
+    int unnamed = edt(() -> {
+      int n = 0;
+      for (Caf.Group g : caf.groups()) if (!"SYSTEM".equals(g.kind())) for (Caf.Function f : g.functions()) if (".".equals(f.name())) n++;
+      return n;
+    });
     check(unnamed == 0, "names are there when the NCD is (" + unnamed + " functions without one)");
 
     tool("cheat");
@@ -180,14 +179,14 @@ public final class Live {
       CheatSheet.Index ix = CheatSheet.index(tree);
       int picked = 0, typed = 0;
       for (CheatSheet.Hit h : ix.functions.values()) {
-        if (h.function.getCondParam() == null || h.function.getCondParam().size() < 2 || h.function.getInterpretation() == null) continue;
-        String cur = Labeller.hex(h.function.getInterpretation().getValues());
-        for (com.bmw.esys.domain.jaxb.caf1.TFunction.CondParam p : h.function.getCondParam()) {
-          String hex = Labeller.hex(p.getValues());
+        if (h.function.values().size() < 2 || h.function.read() == null) continue;
+        String cur = h.function.read().code();
+        for (Caf.Value p : h.function.values()) {
+          String hex = p.code();
           if (hex.isEmpty() || hex.equals(cur)) continue;
           CheatSheet.Check c = new CheatSheet.Check();
-          c.hit = h; c.value = p; c.hex = c.customHex = hex; c.name = h.function.getName();
-          if (picked <= typed) { CheatSheet.apply(esys, tree, c); if (Labeller.hex(h.function.getInterpretation().getValues()).equals(hex)) picked++; else return "not taken: " + c.name; }
+          c.hit = h; c.value = p; c.hex = c.customHex = hex; c.name = h.function.name();
+          if (picked <= typed) { CheatSheet.apply(esys, tree, c); if (h.function.read().code().equals(hex)) picked++; else return "not taken: " + c.name; }
           else { CheatSheet.applyCustom(esys, tree, c); typed++; }
           break;
         }
@@ -217,7 +216,7 @@ public final class Live {
     open("FAFPEditor", System.getProperty("live.fa"));
     FaHelper.Open doc = await("the FA", 40, () -> edt(() -> { List<FaHelper.Open> l = FaHelper.open(esys); return l.isEmpty() || l.get(0).logic.getModel() == null ? null : l.get(0); }));
     check(!marked("compare"), "the section's mark goes when E-Sys shows a module of its own");
-    FaTables.Order before = edt(() -> FaHelper.read(doc.active()));
+    FaTables.Order before = edt(() -> doc.active().read());
     say("     FA " + before.series + " " + before.typeKey + ", " + before.sa.size() + " options, in " + doc.place());
     tool("fahelper");
     click("Read from E-Sys");
@@ -230,7 +229,7 @@ public final class Live {
     Thread.sleep(500);                                   // the check runs a moment after the edit
     picture("fahelper");
     click("Apply to E-Sys FA");
-    FaTables.Order after = edt(() -> FaHelper.read(doc.active()));
+    FaTables.Order after = edt(() -> doc.active().read());
     java.util.TreeSet<String> gained = new java.util.TreeSet<>(after.sa);
     gained.removeAll(before.sa);
     check(gained.equals(java.util.Collections.singleton(ticked)) && after.sa.containsAll(before.sa) && after.ho.equals(before.ho) && after.e.equals(before.e)
@@ -238,20 +237,21 @@ public final class Live {
     // PsdZ: I-steps and the target SVT
     await("PsdZ's I-steps", 60, () -> edt(() -> all(frame, javax.swing.JComboBox.class, b -> b.isShowing() && String.valueOf(b.getSelectedItem()).matches("[A-Z0-9]{4}-\\d\\d-\\d\\d-\\d{3}")).size() > 0));
     click("Check CAFDs (PsdZ)");
-    String cafds = await("the target SVT", 180, () -> label("missing from psdzdata."));
-    check(cafds != null, "Check CAFDs: " + cafds);
+    // E-Sys 3.35 can't calculate with a current PSdZData (nor can its own Coding view): then the FA Helper has to say so
+    String cafds = await("the target SVT", 180, () -> { String l = label("missing from psdzdata."); return l != null ? l : label(FaHelper.DATA_TOO_NEW); });
+    check(cafds != null && (esys instanceof Esys.V3 || !cafds.contains(FaHelper.DATA_TOO_NEW)), "Check CAFDs: " + cafds);
     picture("facafds");
 
     // the backup: an FA from a file or changed by us isn't one; one E-Sys says it read from the car is
     File bak = new File(new File(home, "FA"), "FABak");
     Thread.sleep(1500);
     check(!bak.exists(), "no backup of an FA from a file or changed by the FA Helper");
-    TFaList copy = FaHelper.FA_LIST.copy(doc.model());
+    Orders copy = doc.model().copy();
     readFromCar(doc, copy);
     String[] saved = await("the backup", 15, () -> { String[] l = bak.list((d, n) -> n.endsWith(".xml")); return l != null && l.length > 0 ? l : null; });
     check(saved.length == 1 && saved[0].matches("[A-Z]\\w{3}_.{7}\\.xml"), "an FA read from the vehicle is saved as " + saved[0].replaceAll("_.{7}", "_*******"));
-    check(FaHelper.read(FaHelper.FA_LIST.read(new javax.xml.transform.stream.StreamSource(new File(bak, saved[0]))).getId().get(0)).sa.equals(after.sa), "the backup has the same options");
-    readFromCar(doc, FaHelper.FA_LIST.copy(copy));
+    check(Orders.KIND.read(new javax.xml.transform.stream.StreamSource(new File(bak, saved[0]))).orders().get(0).read().sa.equals(after.sa), "the backup has the same options");
+    readFromCar(doc, copy.copy());
     Thread.sleep(2500);
     check(bak.list().length == 1, "reading the same FA again makes no second copy");
   }
@@ -263,9 +263,9 @@ public final class Live {
       Object[] d = new Object[2];
       esys.walkModules((o, module) -> {
         if (d[0] == null && module.equals("SVTEditor") && o instanceof com.bmw.esys.gui.AbstractTreeController
-            && ((com.bmw.esys.gui.AbstractTreeController) o).getLogic() instanceof com.bmw.esys.domain.svt.SvtLogic
-            && ((com.bmw.esys.gui.AbstractTreeController) o).getLogic().getModel() != null) {
-          d[0] = ((com.bmw.esys.gui.AbstractTreeController) o).getLogic();
+            && Esys.logic(o) instanceof com.bmw.esys.domain.svt.SvtLogic
+            && Esys.logic(o).getModel() != null) {
+          d[0] = Esys.logic(o);
           d[1] = Esys.get(o, com.bmw.esys.gui.AbstractTreeController.class, "fileHandling");
         }
         return true;
@@ -277,7 +277,7 @@ public final class Live {
     check(!bak.exists(), "no backup of an SVT from a file");
     com.bmw.esys.domain.svt.SvtLogic logic = (com.bmw.esys.domain.svt.SvtLogic) doc[0];
     // a new document, as after a read (E-Sys reports nothing when it's given the one it has)
-    com.bmw.esys.domain.jaxb.svt.TSVT model = new Jaxb<>(com.bmw.esys.domain.jaxb.svt.TSVT.class, new javax.xml.namespace.QName("http://bmw.com/2005/psdz.data.svt", "svt"))
+    com.bmw.esys.domain.jaxb.svt.TSVT model = Jaxb.typed(com.bmw.esys.domain.jaxb.svt.TSVT.class, new javax.xml.namespace.QName("http://bmw.com/2005/psdz.data.svt", "svt"))
         .copy((com.bmw.esys.domain.jaxb.svt.TSVT) logic.getModel());
     edt(() -> { logic.setModel(model); doc[1].getClass().getMethod("openRead").invoke(doc[1]); return null; });
     String[] saved = await("the backup", 15, () -> { String[] l = bak.list((d, n) -> n.endsWith(".xml")); return l != null && l.length > 0 ? l : null; });
@@ -287,10 +287,10 @@ public final class Live {
   }
 
   /** puts an FA into E-Sys the way E-Sys does after reading it from a car */
-  private static void readFromCar(FaHelper.Open doc, TFaList fa) throws Exception {
+  private static void readFromCar(FaHelper.Open doc, Orders fa) throws Exception {
     edt(() -> {
-      doc.logic.setModel(fa);
-      doc.logic.activate(fa.getId().get(0));
+      doc.logic.setModel(fa.model());
+      Orders.KIND.activate(doc.logic, fa.orders().get(0));
       doc.files.getClass().getMethod("openRead").invoke(doc.files);
       return null;
     });
@@ -334,13 +334,8 @@ public final class Live {
   private static void profile() throws Exception {
     File defs = Props.dir("defs");
     String series = "F020";
-    TFzgProfil fp = new TFzgProfil();
-    TFzgProfil.Header h = new TFzgProfil.Header();
-    TFzgProfil.StandardFP s = new TFzgProfil.StandardFP();
-    set(h, "setMainSeries", String.class, series);
-    set(fp, "setHeader", TFzgProfil.Header.class, h);
-    set(fp, "setStandardFP", TFzgProfil.StandardFP.class, s);
-    for (int v = 1; v < 200; v++) { TCategory c = new TCategory(); set(c, "setVal", short.class, (short) v); s.getCat().add(c); }
+    List<Object> cats = new ArrayList<>();
+    Profile fp = Caf.MODEL instanceof Caf3.Model3 ? profile3(series, cats) : profile25(series, cats);
     Names names = new Names(defs, Props.dir("contrib"), "G020", new OnDemand(Props.dir("exe"), Props.dir("runtime")));
     long t0 = System.nanoTime();
     names.label(fp);
@@ -349,8 +344,40 @@ public final class Live {
     Thread.sleep(300);
     check(names.label(fp), "the profile of " + series + " gets its labels, made in " + ms + " ms");
     int n = 0;
-    for (TCategory c : s.getCat()) if (c.getClass().getMethod("getName").invoke(c) != null) n++;
+    for (Object c : cats) if (c.getClass().getMethod("getName").invoke(c) != null) n++;
     check(n > 10, n + " categories have names");
+  }
+
+  /** a profile of that series with categories 1 to 199, without names */
+  private static Profile profile25(String series, List<Object> cats) throws Exception {
+    com.bmw.esys.domain.jaxb.fp.TFzgProfil fp = new com.bmw.esys.domain.jaxb.fp.TFzgProfil();
+    com.bmw.esys.domain.jaxb.fp.TFzgProfil.Header h = new com.bmw.esys.domain.jaxb.fp.TFzgProfil.Header();
+    com.bmw.esys.domain.jaxb.fp.TFzgProfil.StandardFP s = new com.bmw.esys.domain.jaxb.fp.TFzgProfil.StandardFP();
+    set(h, "setMainSeries", String.class, series);
+    set(fp, "setHeader", com.bmw.esys.domain.jaxb.fp.TFzgProfil.Header.class, h);
+    set(fp, "setStandardFP", com.bmw.esys.domain.jaxb.fp.TFzgProfil.StandardFP.class, s);
+    for (int v = 1; v < 200; v++) {
+      com.bmw.esys.domain.jaxb.fp.TCategory c = new com.bmw.esys.domain.jaxb.fp.TCategory();
+      set(c, "setVal", short.class, (short) v);
+      s.getCat().add(c);
+      cats.add(c);
+    }
+    return Profile.of(fp);
+  }
+
+  /** the same with E-Sys 3.x's classes */
+  @SuppressWarnings("unchecked")
+  private static Profile profile3(String series, List<Object> cats) {
+    com.bmw.esys.domain.base.fp.TFzgProfil.HeaderType h = Tests.bean(com.bmw.esys.domain.base.fp.TFzgProfil.HeaderType.class);
+    h.setMainSeries(series);
+    com.bmw.esys.domain.base.fp.TFzgProfil.StandardFPType s = Tests.bean(com.bmw.esys.domain.base.fp.TFzgProfil.StandardFPType.class);
+    for (int v = 1; v < 200; v++) {
+      com.bmw.esys.domain.base.fp.TCategory c = Tests.bean(com.bmw.esys.domain.base.fp.TCategory.class);
+      c.setVal((short) v);
+      s.getCat().add(c);
+      cats.add(c);
+    }
+    return Profile.of(Tests.bean(com.bmw.esys.domain.base.fp.TFzgProfil.class, "Header", h, "StandardFP", s));
   }
 
   private static void set(Object o, String method, Class<?> type, Object v) throws Exception { o.getClass().getMethod(method, type).invoke(o, v); }

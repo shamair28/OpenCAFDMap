@@ -1,5 +1,6 @@
 package openlauncher.agent;
 
+import com.bmw.esys.domain.AbstractLogicCommon;
 import com.bmw.esys.gui.AbstractView;
 import java.awt.Component;
 import java.awt.Window;
@@ -17,17 +18,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 /**
- * What differs between E-Sys versions, and the few private parts of E-Sys the tools need. Everything else in E-Sys has the same names and signatures in
- * 25.10, 26.04 and 26.10 and is called directly (agent/stubs; {@link LinkCheck} tells whether another version has it all).
+ * What differs between the windows of E-Sys versions, and the few private parts of E-Sys the tools need. Everything else in E-Sys has the same names and
+ * signatures in 3.35, 25.10, 26.04 and 26.10 and is called directly (agent/stubs; {@link LinkCheck} tells whether another version has it all). Except its
+ * documents and PsdZ, which are other classes in E-Sys 3.x: {@link Caf}, {@link Profile}, {@link Orders} and {@link Psdz} stand between them and the rest.
  *
  * <p>To support a version that moved things: add a subclass, choose it in {@link #detect()}, override what moved.
  */
 abstract class Esys {
-  /** E-Sys up to 25.x: EsysController, FDLController behind the FDL module */
+  /** E-Sys 3.x: the FDL module is the controller that sets values */
+  static final class V3 extends Esys {
+    V3() { super("com.bmw.esys.gui.control.EsysController", FDL_NODE_3); }
+
+    @Override Object valueController(Object fdlModule) { return fdlModule; }
+
+    @Override String valuePart() { return "com.bmw.esys.gui.coding.FDLController#setValue"; }
+  }
+
+  private static final String FDL_NODE_3 = "com.bmw.esys.gui.coding.FDLTreeNode";
+
+  /** E-Sys 25.x: EsysController, FDLController behind the FDL module */
   static final class V25 extends Esys {
     V25() { super("com.bmw.esys.gui.control.EsysController", "com.bmw.esys.gui.fdl.Fdl1TreeNode"); }
 
@@ -53,7 +68,7 @@ abstract class Esys {
 
   private static Esys detect() {
     if (exists("com.bmw.esys.gui.control.guicontroller.EsysGUIController")) return new V26();
-    if (exists("com.bmw.esys.gui.control.EsysController")) return new V25();
+    if (exists("com.bmw.esys.gui.control.EsysController")) return exists(FDL_NODE_3) ? new V3() : new V25();
     return null;
   }
 
@@ -70,6 +85,35 @@ abstract class Esys {
   }
 
   static boolean exists(String name) { return find(name) != null; }
+
+  /** a method, public or not */
+  private static Method method(Class<?> c, String name, Class<?>... parameters) {
+    for (; c != null; c = c.getSuperclass()) {
+      try {
+        Method m = c.getDeclaredMethod(name, parameters);
+        m.setAccessible(true);
+        return m;
+      } catch (NoSuchMethodException | LinkageError e) {
+        // in a superclass
+      }
+    }
+    return null;
+  }
+
+  static boolean hasMethod(String type, String name, Class<?>... parameters) { return method(find(type), name, parameters) != null; }
+
+  /** Calls a method without parameters that isn't public or whose result type differs between E-Sys versions. */
+  static Object call(Object on, String name) {
+    Method m = method(on.getClass(), name);
+    if (m == null) throw new IllegalStateException("this E-Sys has no " + on.getClass().getName() + "." + name);
+    try {
+      return m.invoke(on);
+    } catch (InvocationTargetException e) {
+      throw e.getCause() instanceof RuntimeException ? (RuntimeException) e.getCause() : new IllegalStateException(e.getCause());
+    } catch (IllegalAccessException e) {
+      throw new IllegalStateException(e);
+    }
+  }
 
   private final Class<?> controllerClass;
   private final Class<?> fdlNodeClass;
@@ -89,14 +133,8 @@ abstract class Esys {
   Object controller() { return get(null, controllerClass, "instance"); }
 
   JFrame frame() {
-    Object c = controller();
-    if (c == null) return null;
-    try {
-      Object f = controllerClass.getMethod("getEsysFrame").invoke(c);
-      return f instanceof JFrame ? (JFrame) f : null;
-    } catch (ReflectiveOperationException e) {
-      return null;
-    }
+    Object c = controller(), f = c == null ? null : get(c, controllerClass, "esysFrame");
+    return f instanceof JFrame ? (JFrame) f : null;
   }
 
   private Field currentViewField;
@@ -132,9 +170,7 @@ abstract class Esys {
     return m instanceof Map ? (Map<?, ?>) m : Collections.emptyMap();
   }
 
-  String currentModule() throws ReflectiveOperationException {
-    return String.valueOf(controllerClass.getMethod("getCurrentModule").invoke(controller()));
-  }
+  String currentModule() { return String.valueOf(get(controller(), controllerClass, "currentModule")); }
 
   void openModule(String id, String section, Map<?, ?> params) throws ReflectiveOperationException {
     controllerClass.getMethod("openModule", String.class, String.class, Map.class).invoke(null, id, section, params);
@@ -144,6 +180,22 @@ abstract class Esys {
   Object currentConnection() {
     Object c = controller();
     return c == null ? null : get(c, controllerClass, "currentConnection");
+  }
+
+  // ---------------------------------------------------------------- the navigation bar
+
+  /** the bar with E-Sys's sections; null: this E-Sys has none we know */
+  static final Class<?> BAR = exists("com.bmw.esys.gui.outlookbar.OutlookBarPanel") ? find("com.bmw.esys.gui.outlookbar.OutlookBarPanel")
+      : find("com.bmw.esys.gui.outlookbar.JOutlookBar");
+
+  static void addBar(JPanel bar, String name, JComponent content) throws ReflectiveOperationException {
+    BAR.getMethod("addBar", String.class, JComponent.class).invoke(bar, name, content);
+  }
+
+  /** opens the last section */
+  static void showLastBar(JPanel bar) throws ReflectiveOperationException {
+    Object bars = get(bar, BAR, "bars");
+    if (bars instanceof Map) BAR.getMethod("setVisibleBar", int.class).invoke(bar, ((Map<?, ?>) bars).size() - 1);
   }
 
   // ---------------------------------------------------------------- the FDL editor
@@ -188,20 +240,26 @@ abstract class Esys {
     List<String> l = new ArrayList<>();
     String gui = "com.bmw.esys.gui.", none = "(unknown)";
     String controller = controllerClass == null ? none : controllerClass.getName();
-    for (String f : new String[] { "instance", "cacheModules", "currentConnection", "getEsysFrame", "getCurrentModule", "openModule" }) l.add(controller + "#" + f);
+    for (String f : new String[] { "instance", "cacheModules", "currentConnection", "esysFrame", "currentModule", "openModule" }) l.add(controller + "#" + f);
     l.add((fdlNodeClass == null ? none : fdlNodeClass.getName()) + "#setInterpretationSelectionList");
     l.add(gui + "control.EsysFrame#currentView");
-    l.add(gui + "control.Framework#isDarkMode");
-    l.add(gui + "outlookbar.OutlookBarPanel#bars");
+    if (!(this instanceof V3)) l.add(gui + "control.Framework#isDarkMode");             // 3.x has no dark mode
+    for (String m : new String[] { "addBar", "setVisibleBar", "bars" }) l.add((BAR == null ? none : BAR.getName()) + "#" + m);
     l.add(gui + "outlookbar.OutlookView#currentSelection");
     l.add(gui + "outlookbar.OutlookView#deselect");
     l.add(gui + "AbstractTreeController#fileHandling");
+    l.add(gui + "AbstractTreeController#getLogic");
     l.add(gui + "DefaultFileHandlingController#currentFile");
     l.add(gui + "DefaultFileHandlingController$FileProxy#file");
     l.add(gui + "DefaultFileHandlingController$FileProxy#description");
     l.add(gui + "svt.SvtCompareController#logicSvtActual");
     l.add(gui + "svt.SvtCompareController#fileHandlingActual");
-    l.add("com.bmw.esys.domain.control.ConnectionLogic#connectionVin");
+    if (!(this instanceof V3)) {
+      l.add("com.bmw.esys.domain.control.ConnectionLogic#connectionVin");
+      l.add("com.bmw.esys.domain.psdz.PsdzLogic#" + Psdz25.TARGET);
+    }
+    l.add("com.bmw.esys.domain.jaxb.svt.TDiagnosticAddress#getPhysicalOffset");         // text in newer versions, a number in 3.x
+    if (this instanceof V3) for (String m : new String[] { "psdz.Psdz#getRoot", "fa.FalLogic#getActivatedFa" }) l.add("com.bmw.esys.domain." + m);
     l.add("com.bmw.esys.commons.PropertyManager#esysPropertiesApp");
     l.add(valuePart());
     return l;
@@ -209,6 +267,16 @@ abstract class Esys {
 
   /** where {@link #valueController} finds the controller */
   abstract String valuePart();
+
+  /** the logic object behind an editor, which holds its document; null: none */
+  static AbstractLogicCommon logic(Object treeController) {
+    try {
+      Object l = call(treeController, "getLogic");                     // not public in E-Sys 3.x
+      return l instanceof AbstractLogicCommon ? (AbstractLogicCommon) l : null;
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
 
   /** a private field's value (declared in {@code c} or a superclass), or null */
   static Object get(Object obj, Class<?> c, String name) {

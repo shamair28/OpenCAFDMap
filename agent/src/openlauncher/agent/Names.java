@@ -1,12 +1,10 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
-import com.bmw.esys.domain.jaxb.fp.TCategory;
-import com.bmw.esys.domain.jaxb.fp.TFzgProfil;
 import java.io.File;
 import java.lang.ref.SoftReference;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -102,30 +100,31 @@ final class Names {
     volatile String stamp;
   }
 
-  private final Map<Caf1, State> cafs = Collections.synchronizedMap(new WeakHashMap<>());
+  /** by E-Sys's own object */
+  private final Map<Object, State> cafs = Collections.synchronizedMap(new WeakHashMap<>());
 
   /** Does this CAFD need (new) names? Cheap; called from the background. */
-  boolean stale(Caf1 caf) {
-    State s = cafs.get(caf);
-    return s == null || !stamp(file(Labeller.Id.of(caf))).equals(s.stamp);
+  boolean stale(Caf caf) {
+    State s = cafs.get(caf.model());
+    return s == null || !stamp(file(caf.id())).equals(s.stamp);
   }
 
   /** Reads what labelling will need, so Swing's thread doesn't have to. */
-  void prepare(Caf1 caf) {
-    try { load(file(Labeller.Id.of(caf))); } catch (Exception e) { /* label() reports it */ }
+  void prepare(Caf caf) {
+    try { load(file(caf.id())); } catch (Exception e) { /* label() reports it */ }
   }
 
   /** @return false when it already has the current names */
-  boolean label(Caf1 caf) {
-    Labeller.Id id = Labeller.Id.of(caf);
+  boolean label(Caf caf) {
+    Labeller.Id id = caf.id();
     File f = file(id);
     String stamp = stamp(f);
-    State s = cafs.get(caf);
+    State s = cafs.get(caf.model());
     if (s != null && stamp.equals(s.stamp)) return false;
     if (s == null) {
       s = new State();
       s.original = new Labeller.Original(caf);
-      cafs.put(caf, s);
+      cafs.put(caf.model(), s);
       if (onDemand != null && !ownFile(id).exists()) onDemand.cafd(id, caf);
     } else if (s.original.fits(caf)) {
       s.original.restore(caf);
@@ -151,11 +150,10 @@ final class Names {
 
   // ---------------------------------------------------------------- the vehicle profile (FP)
 
-  private final Map<TFzgProfil, String> profiles = Collections.synchronizedMap(new WeakHashMap<>());
+  /** by E-Sys's own object */
+  private final Map<Object, String> profiles = Collections.synchronizedMap(new WeakHashMap<>());
 
-  private String mainSeries(TFzgProfil fp) {
-    return fp.getHeader() == null || Text.blank(fp.getHeader().getMainSeries()) ? series : fp.getHeader().getMainSeries();
-  }
+  private String mainSeries(Profile fp) { return Text.blank(fp.mainSeries()) ? series : fp.mainSeries(); }
 
   /** FP_SERIES.xml in the configured series' folder, or in that main series' own folder, where an FP of another series is built on demand. */
   File profileFile(String mainSeries) {
@@ -165,17 +163,18 @@ final class Names {
     return g.exists() ? g : null;
   }
 
-  boolean stale(TFzgProfil fp) {
-    return !stamp(profileFile(mainSeries(fp))).equals(profiles.get(fp));
+  boolean stale(Profile fp) {
+    return !stamp(profileFile(mainSeries(fp))).equals(profiles.get(fp.model()));
   }
 
-  boolean label(TFzgProfil fp) {
+  boolean label(Profile fp) {
     String ms = mainSeries(fp);
     File f = profileFile(ms);
     if (f == null && onDemand != null) onDemand.profile(ms, this);
-    if (stamp(f).equals(profiles.get(fp))) return false;
-    profiles.put(fp, stamp(f));
-    if (fp.getStandardFP() == null || fp.getStandardFP().getCat() == null) return false;
+    if (stamp(f).equals(profiles.get(fp.model()))) return false;
+    profiles.put(fp.model(), stamp(f));
+    List<? extends Profile.Entry> categories = fp.categories();
+    if (categories.isEmpty()) return false;
     Map<Integer, String> cats = new HashMap<>();
     Map<Long, String> crits = new HashMap<>();
     if (f != null) {
@@ -197,13 +196,12 @@ final class Names {
       }
     }
     int nc = 0, nk = 0;
-    for (TCategory c : fp.getStandardFP().getCat()) {
-      String n = cats.get((int) c.getVal());
-      if (!Text.blank(n)) { c.setName(n); c.setNameEN(n); nc++; }
-      if (c.getCrit() == null) continue;
-      for (TCategory.Crit k : c.getCrit()) {
-        String v = crits.get(((long) c.getVal() << 32) | k.getVal());
-        if (v != null) { k.setName(v); k.setNameEN(v); nk++; }
+    for (Profile.Entry c : categories) {
+      String n = cats.get(c.value());
+      if (!Text.blank(n)) { c.name(n); nc++; }
+      for (Profile.Entry k : c.criteria()) {
+        String v = crits.get(((long) c.value() << 32) | k.value());
+        if (v != null) { k.name(v); nk++; }
       }
     }
     Log.log("Labelled FP " + ms + " (categories=" + nc + ", criteria=" + nk + ")");

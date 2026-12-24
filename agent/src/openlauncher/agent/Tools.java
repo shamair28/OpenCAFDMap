@@ -1,6 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.gui.outlookbar.OutlookBarPanel;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
@@ -86,7 +85,7 @@ final class Tools {
   private final Esys esys;
   private final Map<String, Tool> tools = new LinkedHashMap<>();
   private final CheatSheet cheat;
-  private OutlookBarPanel bar;
+  private JPanel bar;
   private Tool selected;
 
   Tools(Esys esys, Names names, TreeWatch trees) {
@@ -119,7 +118,8 @@ final class Tools {
 
   /** Adds our section once E-Sys's window is up and its own sections are in the bar. */
   void start() {
-    Ui.onAdded(OutlookBarPanel.class, p -> {
+    Ui.onAdded(JPanel.class, p -> {
+      if (!Esys.BAR.isInstance(p)) return;
       if (p.isShowing()) { Ui.later(() -> install(p)); return; }
       p.addHierarchyListener(new java.awt.event.HierarchyListener() {
         @Override public void hierarchyChanged(HierarchyEvent e) {
@@ -131,11 +131,11 @@ final class Tools {
     });
   }
 
-  private void install(OutlookBarPanel p) {
+  private void install(JPanel p) {
     if (bar != null) return;
     bar = p;
     try {
-      p.addBar(NAME, section(dark() ? new Color(0x3C, 0x3F, 0x41) : new Color(0xA0, 0xA0, 0xA3)));
+      Esys.addBar(p, NAME, section(dark() ? new Color(0x3C, 0x3F, 0x41) : new Color(0xA0, 0xA0, 0xA3)));
       StringBuilder n = new StringBuilder();
       for (Tool t : tools.values()) n.append(n.length() == 0 ? "" : ", ").append(t.name);
       Log.log("OpenLauncher section added to E-Sys (" + n + ")");
@@ -224,8 +224,8 @@ final class Tools {
   }
 
   private void selectOurBar() {
-    Object bars = bar == null ? null : Esys.get(bar, OutlookBarPanel.class, "bars");
-    if (bars instanceof Map) bar.setVisibleBar(((Map<?, ?>) bars).size() - 1);
+    if (bar == null) return;
+    try { Esys.showLastBar(bar); } catch (ReflectiveOperationException e) { Log.log("OpenLauncher section: " + Log.why(e)); }
   }
 
   /** E-Sys's own switch (Framework.isDarkMode) */

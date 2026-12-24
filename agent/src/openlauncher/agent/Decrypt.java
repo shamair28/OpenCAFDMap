@@ -1,6 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.psdz.PsdzConfiguration;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
@@ -66,7 +65,7 @@ public final class Decrypt {
     int limit = a.length > 3 ? Math.max(0, Text.number(a[3])) : 0;
     Set<String> filter = a.length > 4 && !a[4].isEmpty() ? new HashSet<>(Arrays.asList(a[4].toLowerCase(Locale.ROOT).split(","))) : null;
     if (fafp != null && series.equals("ALL")) throw new IllegalArgumentException("the FA-to-FP mapping needs a main series");
-    PsdzConfiguration.getInstance().setPsdzRoot();
+    Psdz.API.start();
     Decrypt d = new Decrypt(out, series);
     if (filter == null || !filter.equals(Collections.singleton("-"))) d.cafds(limit, filter);
     if (fafp != null) d.mapping(fafp);

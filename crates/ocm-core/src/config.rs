@@ -47,8 +47,6 @@ pub struct Config {
     #[serde(default = "default_context")]
     pub context: String,
     #[serde(default)]
-    pub try_untested_esys: bool,
-    #[serde(default)]
     pub esys_ui_scale: String,
     #[serde(default)]
     pub esys_language: String,
@@ -81,7 +79,6 @@ impl Default for Config {
             series: default_series(),
             workspace: String::new(),
             context: default_context(),
-            try_untested_esys: false,
             esys_ui_scale: String::new(),
             esys_language: String::new(),
             launch_labels: true,
@@ -575,10 +572,10 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let root = tmp.path();
 
-        // Missing keys get defaults, unknown keys (and the removed experimental_java17) are ignored
+        // Missing keys get defaults, unknown keys (and the removed experimental_java17 and try_untested_esys) are ignored
         fs::write(
             root.join("config.json"),
-            r#"{"series": "F030", "esys_dir": "C:\\Fake\\ESys", "unknown_extra": 123, "experimental_java17": false}"#,
+            r#"{"series": "F030", "esys_dir": "C:\\Fake\\ESys", "unknown_extra": 123, "experimental_java17": false, "try_untested_esys": true}"#,
         )
         .unwrap();
 
@@ -592,7 +589,6 @@ mod tests {
         assert!(cfg.launch_tools);
         assert!(cfg.launch_backup);
         assert!(!cfg.launch_clean);
-        assert!(!cfg.try_untested_esys);
         assert!(!cfg.export_all_versions);
         assert_eq!(cfg.workspace, root.join("workspace").to_string_lossy());
 
@@ -606,7 +602,8 @@ mod tests {
         assert_eq!(parsed["workspace"], "");
         assert!(parsed.get("unknown_extra").is_none());
         assert!(parsed.get("experimental_java17").is_none());
-        assert_eq!(parsed.as_object().unwrap().len(), 18);
+        assert!(parsed.get("try_untested_esys").is_none());
+        assert_eq!(parsed.as_object().unwrap().len(), 17);
 
         // Custom workspace is preserved on save
         let custom_ws = root.join("custom_ws");

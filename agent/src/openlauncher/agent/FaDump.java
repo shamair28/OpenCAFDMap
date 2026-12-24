@@ -1,6 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.psdz.PsdzConfiguration;
 import java.io.File;
 import java.io.PrintWriter;
 import java.net.URL;
@@ -42,8 +41,8 @@ public final class FaDump {
   public static void main(String[] a) throws Exception {
     out = new File(a[0]);
     out.mkdirs();
-    PsdzConfiguration.getInstance().setPsdzRoot();
-    File root = new File(PsdzConfiguration.getInstance().getRoot(), "psdzdata");
+    Psdz.API.start();
+    File root = new File(Psdz.API.root(), "psdzdata");
     String version = "unknown";
     String[] names = root.list();
     for (String n : names == null ? new String[0] : names) if (n.toLowerCase(java.util.Locale.ROOT).endsWith(".ver")) version = n.substring(0, n.length() - 4);

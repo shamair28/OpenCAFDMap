@@ -1,13 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
-import com.bmw.esys.domain.jaxb.caf1.TDatagroup;
-import com.bmw.esys.domain.jaxb.caf1.TFunction;
-import com.bmw.esys.domain.jaxb.caf1.TInterpretations;
-import com.bmw.esys.domain.jaxb.caf1.TSWEHeader;
-import com.bmw.esys.domain.jaxb.caf1.TSWEIdent;
-import com.bmw.esys.domain.jaxb.caf1.TStorageInfo;
-import com.bmw.esys.domain.jaxb.caf1.TValue;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -30,11 +22,11 @@ final class Labeller {
 
     Id(String cafd, String version) { this.cafd = cafd; this.version = version; }
 
-    static Id of(Caf1 caf) {
-      TSWEHeader h = caf.getSweHeader();
-      TSWEIdent i = h == null ? null : h.getCafIdent();
-      if (i == null) return new Id("00000000", "000_000_000");
-      return new Id(Text.pad(i.getId(), 8), Text.pad(i.getMainVersion(), 3) + "_" + Text.pad(i.getSubVersion(), 3) + "_" + Text.pad(i.getPatchVersion(), 3));
+    /** a CAFD without a header */
+    static final Id NONE = new Id("00000000", "000_000_000");
+
+    static Id of(String cafd, String main, String sub, String patch) {
+      return new Id(Text.pad(cafd, 8), Text.pad(main, 3) + "_" + Text.pad(sub, 3) + "_" + Text.pad(patch, 3));
     }
 
     String tag() { return "CAFD_" + cafd + "_" + version; }
@@ -56,69 +48,47 @@ final class Labeller {
     private final List<String> names = new ArrayList<>();
     private final String ecu;
 
-    Original(Caf1 caf) {
-      ecu = caf.getSweHeader() == null ? null : caf.getSweHeader().getEcuName();
+    Original(Caf caf) {
+      ecu = caf.ecu();
       walk(caf, false);
     }
 
-    void restore(Caf1 caf) {
-      if (caf.getSweHeader() != null) caf.getSweHeader().setEcuName(ecu);
+    void restore(Caf caf) {
+      caf.ecu(ecu);
       walk(caf, true);
     }
 
     private int at;
 
-    private void walk(Caf1 caf, boolean put) {
+    private void walk(Caf caf, boolean put) {
       at = 0;
-      if (caf.getData() == null || caf.getData().getDatagroup() == null) return;
-      for (TDatagroup g : caf.getData().getDatagroup()) {
-        if (put) g.setName(next()); else names.add(g.getName());
-        if (g.getFunction() == null) continue;
-        for (TFunction f : g.getFunction()) {
-          if (put) { f.setName(next()); f.setComment(next()); } else { names.add(f.getName()); names.add(f.getComment()); }
-          if (f.getCondParam() == null) continue;
-          for (TFunction.CondParam p : f.getCondParam()) if (put) p.setParamName(next()); else names.add(p.getParamName());
+      for (Caf.Group g : caf.groups()) {
+        name(g, put);
+        for (Caf.Function f : g.functions()) {
+          name(f, put);
+          if (put) f.comment(next()); else names.add(f.comment());
+          for (Caf.Value v : f.values()) name(v, put);
         }
       }
     }
 
+    private void name(Caf.Named n, boolean put) { if (put) n.name(next()); else names.add(n.name()); }
+
     private String next() { return names.get(at++); }
 
     /** Does it still fit (E-Sys hasn't changed the CAFD's structure since)? */
-    boolean fits(Caf1 caf) { return names.size() == new Original(caf).names.size(); }
+    boolean fits(Caf caf) { return names.size() == new Original(caf).names.size(); }
   }
 
-  static String hex(TValue v) {
-    if (v == null) return "";
-    List<TValue.UnitVal> u = v.getUnitVal();
-    if (u == null || u.isEmpty()) return "";
-    if (u.size() == 1) return u.get(0) == null ? "" : Text.hex(u.get(0).getValue());
-    StringBuilder sb = new StringBuilder();
-    for (TValue.UnitVal x : u) if (x != null) sb.append(Text.hex(x.getValue()));
-    return sb.toString();
-  }
-
-  static int start(TFunction f) {
-    TStorageInfo s = f.getStorageInfo();
-    return s == null || s.getStart() == null ? 0 : s.getStart().intValue();
-  }
-
-  static int end(TFunction f) {
-    TStorageInfo s = f.getStorageInfo();
-    return s == null || s.getEnd() == null ? start(f) : s.getEnd().intValue();
-  }
-
-  static String mask(TFunction f) {
-    TStorageInfo s = f.getStorageInfo();
-    return s == null || s.getMask() == null || Text.blank(s.getMask().getValue()) ? "11111111b" : Text.normMask(s.getMask().getValue());
-  }
+  /** a field's mask as "01100000b"; none means the whole byte */
+  static String mask(String m) { return Text.blank(m) ? "11111111b" : Text.normMask(m); }
 
   /** Same as untrimmed.rs layout_hash: md5 of "start:end:mask;..." over the group's functions, 16 hex characters. */
-  static String layoutHash(List<? extends TFunction> fns) {
+  static String layoutHash(List<? extends Caf.Function> fns) {
     StringBuilder sb = new StringBuilder(fns.size() * 18);
-    for (TFunction f : fns) {
+    for (Caf.Function f : fns) {
       if (sb.length() > 0) sb.append(';');
-      sb.append(start(f)).append(':').append(end(f)).append(':').append(mask(f));
+      sb.append(f.start()).append(':').append(f.end()).append(':').append(f.mask());
     }
     try {
       return Text.hex(MessageDigest.getInstance("MD5").digest(sb.toString().getBytes(StandardCharsets.US_ASCII))).substring(0, 16).toLowerCase(Locale.ROOT);
@@ -132,14 +102,13 @@ final class Labeller {
     return "TL_ID".equalsIgnoreCase(n) || "CAF_ID".equalsIgnoreCase(n) || "SIGNATURE".equalsIgnoreCase(n);
   }
 
-  static Stats label(Caf1 caf, Id id, Def def, Pack pack) {
+  static Stats label(Caf caf, Id id, Def def, Pack pack) {
     Stats st = new Stats();
-    if (caf.getSweHeader() != null) caf.getSweHeader().setEcuName(def != null ? def.ecu : "CAFD_" + id.cafd);
-    if (caf.getData() == null || caf.getData().getDatagroup() == null) return st;
-    for (TDatagroup g : caf.getData().getDatagroup()) {
-      String addr = g.getAddress() == null ? "" : g.getAddress().toUpperCase(Locale.ROOT);
+    caf.ecu(def != null ? def.ecu : "CAFD_" + id.cafd);
+    for (Caf.Group g : caf.groups()) {
+      String addr = g.address() == null ? "" : g.address().toUpperCase(Locale.ROOT);
       Def.Group gd = def == null ? null : def.groups.get(addr);
-      if ("SYSTEM".equalsIgnoreCase(g.getDatagroupClass()) || reserved(g.getName()) || (gd != null && reserved(gd.name))) continue;
+      if ("SYSTEM".equalsIgnoreCase(g.kind()) || reserved(g.name()) || (gd != null && reserved(gd.name))) continue;
       new GroupPass(st, id, def, pack, g, addr, gd).run();
     }
     return st;
@@ -151,54 +120,54 @@ final class Labeller {
     final Id id;
     final Def def;
     final Pack pack;
-    final TDatagroup g;
+    final Caf.Group g;
     final String addr;
     final Def.Group gd;
-    final List<TDatagroup.Function> fns;
+    final List<? extends Caf.Function> fns;
     /** names packed for exactly this layout: BMW's own, and transferred ones (realign decided about this layout) */
     Pack.Layout own, transferred;
 
-    GroupPass(Stats st, Id id, Def def, Pack pack, TDatagroup g, String addr, Def.Group gd) {
+    GroupPass(Stats st, Id id, Def def, Pack pack, Caf.Group g, String addr, Def.Group gd) {
       this.st = st; this.id = id; this.def = def; this.pack = pack; this.g = g; this.addr = addr; this.gd = gd;
-      fns = g.getFunction();
+      fns = g.functions();
     }
 
     void run() {
-      if (gd != null && !Text.blank(gd.name)) { g.setName(gd.name); st.groups++; }
-      else if (Text.blank(g.getName()) || g.getName().equals(".")) { g.setName("Group_" + addr); st.groups++; }
+      if (gd != null && !Text.blank(gd.name)) { g.name(gd.name); st.groups++; }
+      else if (Text.blank(g.name()) || g.name().equals(".")) { g.name("Group_" + addr); st.groups++; }
       if (pack != null) {
-        if (fns != null && !fns.isEmpty()) {
+        if (!fns.isEmpty()) {
           String key = addr + "|" + layoutHash(fns);
           own = pack.bmw.get(key);
           transferred = pack.transferred.get(key);
         }
-        if (Text.isPlaceholder(g.getName())) {
+        if (Text.isPlaceholder(g.name())) {
           String n = own != null && !Text.blank(own.name) ? own.name : transferred != null && !Text.blank(transferred.name) ? transferred.name
               : pack.groupNames.get(addr);
-          if (!Text.blank(n) && !reserved(n)) { g.setName(n); st.untrimmed++; }      // reserved: a SYSTEM name from another version
+          if (!Text.blank(n) && !reserved(n)) { g.name(n); st.untrimmed++; }      // reserved: a SYSTEM name from another version
         }
       }
-      if (fns != null) for (TFunction f : fns) function(f);
+      for (Caf.Function f : fns) function(f);
     }
 
-    private void function(TFunction f) {
-      int start = start(f), end = end(f);
-      String mask = mask(f);
+    private void function(Caf.Function f) {
+      int start = f.start(), end = f.end();
+      String mask = f.mask();
       // several functions share a byte with different masks: identity is (start, end, mask)
       Def.Function fd = Def.match(def, gd, start, end, mask, fns.size());
       if (fd != null && !fd.name.isEmpty()) {
-        f.setName(fd.name);
-        if (!fd.comment.isEmpty()) f.setComment(fd.comment);
+        f.name(fd.name);
+        if (!fd.comment.isEmpty()) f.comment(fd.comment);
         st.functions++;
-      } else if (Text.blank(f.getName()) || f.getName().equals(".")) {
-        f.setName(g.getName() + "_Byte_" + start + (end > start ? "_" + end : ""));
+      } else if (Text.blank(f.name()) || f.name().equals(".")) {
+        f.name(g.name() + "_Byte_" + start + (end > start ? "_" + end : ""));
         st.functions++;
       }
 
-      List<TFunction.CondParam> cps = f.getCondParam();
-      int n = cps == null ? 0 : cps.size();
+      List<? extends Caf.Value> listed = f.values();
+      int n = listed.size();
       String[] hex = new String[n];
-      for (int k = 0; k < n; k++) hex[k] = hex(cps.get(k).getValues());
+      for (int k = 0; k < n; k++) hex[k] = listed.get(k).code();
 
       Pack.Field values = null;                          // the packed field whose value names this function uses
       Map<String, String> matched = null;                // or value names found by field position
@@ -209,20 +178,20 @@ final class Labeller {
         values = o;
         Set<String> codes = new HashSet<>(n * 2);
         for (String h : hex) if (!h.isEmpty()) codes.add(h);
-        if (ownNamed && Text.isPlaceholder(f.getName())) {
+        if (ownNamed && Text.isPlaceholder(f.name())) {
           Pack.Pick p = Pack.pick(o.choices, o.name, id.version);
           boolean ok = o.namesAll(codes, false);
-          f.setName(ok && p.proven ? p.name : p.name + Pack.MARK);
+          f.name(ok && p.proven ? p.name : p.name + Pack.MARK);
           if (!ok) note(f, Pack.VALUES_NOTE);
           if (!p.proven) note(f, Pack.versionsNote(p.near));
           String e = pack.esysPlusName(at, p.name);
           if (e != null) note(f, Pack.esysPlusNote(e));
           st.untrimmed++;
-        } else if (t != null && t.named() && !ownNamed && Text.isPlaceholder(f.getName())
+        } else if (t != null && t.named() && !ownNamed && Text.isPlaceholder(f.name())
             && (t.namesAll(codes, true) || (fns.size() == 1 && end > start))) {
           // a layout realign decided: its name for this field. A one-function group of more than one byte needs no value names (realign checked its
           // values or its shape)
-          f.setName(t.name + Pack.MARK);
+          f.name(t.name + Pack.MARK);
           note(f, Pack.TRANSFER_NOTE);
           values = t;
           st.untrimmed++;
@@ -230,32 +199,32 @@ final class Labeller {
         } else {
           // E-Sys Plus names by field only for layouts realign didn't decide; where it decided and left this field out, BMW's own name by field may
           // still apply, as in the definition build (apply_untrimmed_fields)
-          Pack.Match m = transferred == null && !ownNamed && Text.isPlaceholder(f.getName()) ? pack.transferMatch(at, codes) : null;
+          Pack.Match m = transferred == null && !ownNamed && Text.isPlaceholder(f.name()) ? pack.transferMatch(at, codes) : null;
           if (m != null) {
-            f.setName(m.name + Pack.MARK);
+            f.name(m.name + Pack.MARK);
             note(f, Pack.TRANSFER_NOTE);
             values = null;
             matched = m.values;
             st.untrimmed++;
             st.transferred++;
           } else if (!ownNamed && (m = pack.fieldMatch(at, codes)) != null) {
-            if (Text.isPlaceholder(f.getName())) {
-              f.setName(m.name + Pack.MARK);
+            if (Text.isPlaceholder(f.name())) {
+              f.name(m.name + Pack.MARK);
               note(f, Pack.POS_NOTE);
               String e = pack.esysPlusName(at, m.name);
               if (e != null) note(f, Pack.esysPlusNote(e));
               matched = m.values;
               st.untrimmed++;
               st.byField++;
-            } else if (f.getName().equalsIgnoreCase(m.name) || f.getName().equalsIgnoreCase(m.name + Pack.MARK)) {
+            } else if (f.name().equalsIgnoreCase(m.name) || f.name().equalsIgnoreCase(m.name + Pack.MARK)) {
               matched = m.values;                        // named otherwise (definition, cheat sheet): its values stay as they are
             }
           }
         }
       }
 
-      TInterpretations read = f.getInterpretation();
-      String readHex = read == null ? "" : hex(read.getValues()), readLabel = null;
+      Caf.Value read = f.read();
+      String readHex = read == null ? "" : read.code(), readLabel = null;
       for (int k = 0; k < n; k++) {
         String h = hex[k], number = "wert_" + (k < 9 ? "0" : "") + (k + 1), label = null;
         // the label for this exact position first (the same code can appear in several values), if its code still agrees; then by code
@@ -275,19 +244,19 @@ final class Labeller {
             st.untrimmed++;
           }
         }
-        cps.get(k).setParamName(label);
+        listed.get(k).name(label);
         st.values++;
         if (readLabel == null && !h.isEmpty() && h.equals(readHex)) readLabel = label;
       }
 
       if (read == null) return;
-      if (readLabel != null) { read.setParamName(readLabel); st.read++; }
-      else if (Text.blank(read.getParamName()) || read.getParamName().equals(".")) { read.setParamName("custom_wert"); st.read++; }
+      if (readLabel != null) { read.name(readLabel); st.read++; }
+      else if (Text.blank(read.name()) || read.name().equals(".")) { read.name("custom_wert"); st.read++; }
     }
   }
 
-  private static void note(TFunction f, String note) {
-    String c = f.getComment();
-    f.setComment(Text.blank(c) ? note : c + " | " + note);
+  private static void note(Caf.Function f, String note) {
+    String c = f.comment();
+    f.comment(Text.blank(c) ? note : c + " | " + note);
   }
 }

@@ -1,9 +1,9 @@
 package openlauncher.agent;
 
 import com.bmw.esys.domain.ConnectionProperties;
+import com.bmw.esys.domain.AbstractLogicCommon;
 import com.bmw.esys.domain.AbstractLogicJaxb2;
 import com.bmw.esys.domain.fa.FalLogic;
-import com.bmw.esys.domain.jaxb.fal.TFaList;
 import com.bmw.esys.domain.svt.SvtLogic;
 import com.bmw.esys.gui.AbstractTreeController;
 import com.bmw.esys.gui.DefaultFileHandlingController;
@@ -41,8 +41,8 @@ final class Backup {
   private final Esys esys;
   private final File home;
   /** logic -> its file handling */
-  private final Map<AbstractLogicJaxb2, DefaultFileHandlingController> watched = Collections.synchronizedMap(new WeakHashMap<>());
-  private final Set<AbstractLogicJaxb2> replaced = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+  private final Map<AbstractLogicCommon, DefaultFileHandlingController> watched = Collections.synchronizedMap(new WeakHashMap<>());
+  private final Set<AbstractLogicCommon> replaced = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
   /** E-Sys needs a moment to finish a module or a document: both wait until it has been quiet for a while */
   private final Timer look = once(400, this::look), save = once(500, this::save);
 
@@ -59,7 +59,6 @@ final class Backup {
 
   void start() {
     Ui.onAdded(JTree.class, t -> look.restart());        // a module's editors appear: look for documents to watch
-    if (!Props.testedEsys()) Log.log("FA/SVT backup on untested E-Sys " + Props.versionText() + ": check FABak/SVTBak after a read");
     Log.log("FA/SVT backup on: " + home);
   }
 
@@ -70,7 +69,7 @@ final class Backup {
     try {
       esys.walkModules((o, module) -> {
         if (compare != null && compare.isInstance(o)) watch(Esys.get(o, compare, "logicSvtActual"), Esys.get(o, compare, "fileHandlingActual"), "SVT Actual");
-        else if (o instanceof AbstractTreeController) watch(((AbstractTreeController) o).getLogic(), Esys.get(o, AbstractTreeController.class, "fileHandling"),
+        else if (o instanceof AbstractTreeController) watch(Esys.logic(o), Esys.get(o, AbstractTreeController.class, "fileHandling"),
             o.getClass().getSimpleName());
         return true;
       });
@@ -81,7 +80,7 @@ final class Backup {
 
   private void watch(Object logic, Object files, String where) {
     if (!(logic instanceof FalLogic || logic instanceof SvtLogic) || !(files instanceof DefaultFileHandlingController)) return;
-    AbstractLogicJaxb2 l = (AbstractLogicJaxb2) logic;
+    AbstractLogicCommon l = (AbstractLogicCommon) logic;
     if (watched.put(l, (DefaultFileHandlingController) files) != null) return;
     l.getChangeSupport().addPropertyChangeListener(e -> {
       replaced.add(l);
@@ -108,18 +107,18 @@ final class Backup {
   }
 
   private void save() {
-    List<AbstractLogicJaxb2> l;
+    List<AbstractLogicCommon> l;
     synchronized (replaced) {
       l = new ArrayList<>(replaced);
       replaced.clear();
     }
-    for (AbstractLogicJaxb2 logic : l) {
+    for (AbstractLogicCommon logic : l) {
       try {
         DefaultFileHandlingController files = watched.get(logic);
         if (files == null || logic.getModel() == null || !readFromVehicle(files)) continue;    // no model: closed
         String[] car = car(logic);
         if (car[0] == null || car[0].length() < 7) { Log.log("FA/SVT backup: " + kind(logic) + " read, but no VIN is known - not saved"); continue; }
-        String xml = logic.marshal(), name = (car[1] == null ? "UNKNOWN" : car[1]) + "_" + car[0].substring(car[0].length() - 7);
+        String xml = xml(logic), name = (car[1] == null ? "UNKNOWN" : car[1]) + "_" + car[0].substring(car[0].length() - 7);
         Ui.background("Backup", () -> write(kind(logic), name, xml));
       } catch (Throwable e) {
         Log.log("FA/SVT backup failed for " + kind(logic) + ": " + Log.why(e));
@@ -127,8 +126,13 @@ final class Backup {
     }
   }
 
+  /** the document as E-Sys itself writes it */
+  private static String xml(AbstractLogicCommon logic) throws Exception {
+    return logic instanceof FalLogic ? Orders.KIND.xml(logic) : ((AbstractLogicJaxb2) logic).marshal();
+  }
+
   /** {VIN, series}, null where unknown. An SVT carries neither: they come from the connection, then from the vehicle's FA as E-Sys has it loaded. */
-  private String[] car(AbstractLogicJaxb2 logic) {
+  private String[] car(AbstractLogicCommon logic) {
     String[] c = { null, null };
     if (logic instanceof FalLogic) fill(c, logic.getModel());
     Object cp = esys.currentConnection();
@@ -137,18 +141,19 @@ final class Backup {
       if (c[1] == null) c[1] = Text.blank(((ConnectionProperties) cp).getSeries()) ? null : ((ConnectionProperties) cp).getSeries();
     }
     if (c[0] != null && c[1] != null) return c;
-    List<AbstractLogicJaxb2> all;
+    List<AbstractLogicCommon> all;
     synchronized (watched) { all = new ArrayList<>(watched.keySet()); }
-    for (AbstractLogicJaxb2 l : all) if (l instanceof FalLogic) fill(c, l.getModel());
+    for (AbstractLogicCommon l : all) if (l instanceof FalLogic) fill(c, l.getModel());
     return c;
   }
 
   private static void fill(String[] car, Object model) {
-    if (!(model instanceof TFaList)) return;
-    for (TFaList.Id i : ((TFaList) model).getId()) {
-      if (i.getFa() == null || i.getFa().getHeader() == null || Text.blank(i.getFa().getHeader().getVinLong())) continue;
-      if (car[0] == null) car[0] = i.getFa().getHeader().getVinLong();
-      if (car[1] == null && i.getFa().getStandardFA() != null && !Text.blank(i.getFa().getStandardFA().getSeries())) car[1] = i.getFa().getStandardFA().getSeries();
+    Orders l = Orders.of(model);
+    if (l == null) return;
+    for (Orders.Order o : l.orders()) {
+      if (Text.blank(o.vin())) continue;
+      if (car[0] == null) car[0] = o.vin();
+      if (car[1] == null && !Text.blank(o.series())) car[1] = o.series();
       return;
     }
   }

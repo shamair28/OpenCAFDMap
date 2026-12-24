@@ -1,11 +1,11 @@
 # The agent: how OpenLauncher works inside E-Sys
 
-Since 4.0.0-beta.3, OpenLauncher's part inside E-Sys is compiled Java (`agent/`, built into `esys/openlauncher-agent.jar`, 191 KB). It replaces
-about 4,000 lines of JavaScript that ran on Nashorn, Java's old script engine: `bootstrap.js`, `agent.js`, `tools.js`, `cheatsheet.js`, `fahelper.js`,
-`dtc.js`, `backup.js` and `decrypt.js`.
+OpenLauncher 4's part inside E-Sys is compiled Java (`agent/`, built into `esys/openlauncher-agent.jar`, 229 KB), the same for E-Sys 3.x, 25.x and 26.x.
+It replaced about 4,000 lines of JavaScript that ran on Nashorn, Java's old script engine: `bootstrap.js`, `agent.js`, `tools.js`, `cheatsheet.js`,
+`fahelper.js`, `dtc.js`, `backup.js` and `decrypt.js` (for E-Sys 25.x and 26.x in 4.0.0-beta.3, for 3.x after that).
 
 ## What it changed
-Same PC, same files, E-Sys 25.10 (Java 11) and 26.10 (Java 17). "E-Sys alone" is E-Sys started without anything of ours.
+Same PC, same files, E-Sys 25.10 (Java 11), 26.10 (Java 17) and 3.35.3 (Java 8). "E-Sys alone" is E-Sys started without anything of ours.
 
 | | E-Sys alone | with the scripts (before) | with the agent (now) |
 |---|---|---|---|
@@ -21,7 +21,14 @@ Same PC, same files, E-Sys 25.10 (Java 11) and 26.10 (Java 17). "E-Sys alone" is
 | Names after the first file / further files | | 0.8-1.1 s / 0.6 s later | with the file |
 | E-Sys's window busy, first file / further files | 1.1-1.3 s / 0.8 s | 2.0-2.6 s / 1.3-1.6 s | 1.2-1.4 s / 0.8 s |
 | E-Sys's window is up after | 16-18 s | 17 s | 16 s |
-| **Build definitions**: decrypting 7,179 CAFDs (8 at once on this PC; with 8 GB of memory, 4) | | 7 min 12 s | 1 min 57 s |
+| **E-Sys 3.35.3** | | | |
+| Names after the first file / further files | | 0.8 s / 0.4-0.9 s later | with the file |
+| Full labels when a CAFD version is opened for the first time | | 0.8-1.3 s later | 0.2-0.5 s later |
+| E-Sys's window busy, first file / further files | 1.1 s / 0.7-1.1 s | 2.0 s / 1.1-1.9 s | 1.1 s / 0.6-1.1 s |
+| Memory with six files opened | 226 MB | 311 MB | 270 MB |
+| Compare NCD, Cheat Sheet, FA Helper, DTC, vehicle profile labels, FA backup | | not there | there |
+| Build definitions | | failed | works, 2 min for the decryption |
+| **Build definitions** (25.10): decrypting 7,179 CAFDs (8 at once on this PC; with 8 GB of memory, 4) | | 7 min 12 s | 1 min 57 s |
 
 - **Names are there when the tree is.** Before, the scripts looked through all of E-Sys's windows every 0.9 s, and the tree stood there without names
   until the next look.
@@ -31,7 +38,8 @@ Same PC, same files, E-Sys 25.10 (Java 11) and 26.10 (Java 17). "E-Sys alone" is
   that's running.
 
 Checked for the same results: 4,460 CAFDs (11.2 million names, comments and value labels) labelled by both agents, 0 differences; 7,179 PSdZData files
-decrypted by both, 0 differences.
+decrypted by both, 0 differences. Inside E-Sys 3.35.3: 4,404 CAFDs (11.2 million) against its old script, 0 differences, and the CAFDs it decrypts are byte
+for byte those of 25.10.
 
 ## How it works
 1. `OpenLauncher.exe` reads the launch recipe from the user's own `E-Sys.bat`, puts `openlauncher-agent.jar` in front of E-Sys's classpath and starts
@@ -39,7 +47,8 @@ decrypted by both, 0 differences.
    class. Nothing is written into the E-Sys folder, no class of E-Sys is changed, and there is no `-javaagent`.
 2. The agent asks Swing to tell it about new parts of the window. When a `JTree` appears, it listens for a new document in it (`TreeWatch`). E-Sys shows
    a file by giving the tree a new model; Swing reports that at once, on the same thread, before anything is drawn.
-3. `Names` finds the definition for the CAFD version, or the untrimmed packs, and `Labeller` puts the names on E-Sys's own objects. The rules are the
+3. `Names` finds the definition for the CAFD version, or the untrimmed packs, and `Labeller` puts the names on E-Sys's own objects (through `Caf`, because
+   E-Sys 3.x keeps a CAFD in other classes). The rules are the
    ones in ocm-core (`untrimmed.rs`), and a change to them has to be made in both.
 4. If there is no definition yet, `OnDemand` decrypts the CAFD with E-Sys's PsdZ and runs `OpenLauncher.exe runtime-defs`. When the file is there, the
    tree gets the full labels. A new version of a definition (**Update definitions**) reaches open files the same way, within a second.
@@ -50,11 +59,12 @@ decrypted by both, 0 differences.
 | File | What |
 |---|---|
 | `Main`, `Props`, `Log` | start, settings from OpenLauncher (`-Docm.*`), `agent.log` |
-| `Esys` | **everything that differs between E-Sys versions**, and the private parts of E-Sys we need |
+| `Esys` | **what differs between the windows of E-Sys versions**, and the private parts of E-Sys we need |
+| `Caf`, `Profile`, `Orders`, `Psdz` | **what differs between their documents**: CAFDs, vehicle profiles, vehicle orders, PsdZ. Everything else uses these. The classes ending in `25` are for E-Sys 25.x and 26.x, those ending in `3` for 3.x; only the ones that fit are ever loaded |
 | `TreeWatch`, `Names`, `Def`, `Pack`, `Labeller`, `OnDemand` | names |
 | `Tools`, `CompareNcd`, `CheatSheet`, `FaHelper` + `FaTables`, `Dtc` + `Hsfz` | the OpenLauncher section |
 | `Backup` | FA / SVT auto-backup |
-| `Decrypt`, `Psdz`, `Jaxb` | decryption (also headless), E-Sys's model objects as XML |
+| `Decrypt`, `Jaxb` | decryption (also headless), E-Sys's model objects as XML |
 | `LinkCheck` | does an E-Sys version have everything we use? |
 | `FaDump` | maintainer tool for the `data\fa` tables |
 
@@ -63,9 +73,14 @@ decrypted by both, 0 differences.
 |---|---|---|
 | 25.x | 11 | agent, `Esys.V25` |
 | 26.x | 17 | agent, `Esys.V26` (its GUI controllers and tree nodes moved, its model classes use `jakarta.xml.bind`) |
-| 3.x | 8 | still the scripts in `esys/legacy` (labels and FA / SVT backup). It keeps a CAFD in other classes and has no navigation bar. Its Java has Nashorn built in, so nothing is downloaded. |
+| 3.x | 8 | agent, `Esys.V3` (CAFDs, orders and profiles are JAXB 1 classes, PsdZ has one class for everything, the navigation bar has another name). Tested with 3.35.3 |
 
-The agent uses 189 classes and members of E-Sys. They are the same in 25.10.03, 26.04.02 and 26.10.01.
+The agent uses about 200 classes and members of E-Sys. All of them are in 3.35.3, 24.04, 25.10.03, 26.04.02 and 26.10.01; 24.04 was only checked for that,
+not tried out. No setting holds a tool back on other versions: what a version lacks switches itself off.
+
+**E-Sys 3.35 and current PSdZData:** the FA Helper's **Check CAFDs** needs PsdZ's target SVT. PSdZData brings its own calculation for it (KIS), and the one in
+current PSdZData (checked: 62.21) calls parts that E-Sys 3.35 doesn't have. E-Sys itself makes the same call, so it's no use there either; the FA Helper says
+so. With PSdZData of its time (checked: 54.1) it works.
 
 **A new E-Sys version:** set it in OpenLauncher and run
 
@@ -73,8 +88,8 @@ The agent uses 189 classes and members of E-Sys. They are the same in 25.10.03, 
 OpenLauncher.exe esys check-agent
 ```
 
-It lists what the agent needs and that E-Sys doesn't have. Then add a subclass of `Esys` with what moved, choose it in `Esys.detect()`, and run the live
-check below. A part that finds something missing switches itself off and says so in `agent.log`; E-Sys starts either way.
+It lists what the agent needs and that E-Sys doesn't have, or doesn't let others use. Then add a subclass of `Esys` with what moved, choose it in
+`Esys.detect()`, and run the live check below. A part that finds something missing switches itself off and says so in `agent.log`; E-Sys starts either way.
 
 ## Building and testing
 ```powershell
@@ -87,9 +102,10 @@ then needs no Java, and `cargo test` fails when the two don't match. The same so
 nothing of BMW's is in the repository.
 
 Checks that need an E-Sys (maintainers; the classes are in `agent/test`):
-- `Parity`: labels a folder of decrypted CAFDs with the old script and with the agent and compares everything. Needs E-Sys 25.x, whose Java still has Nashorn.
+- `Parity`: labels a folder of decrypted CAFDs with the old script and with the agent and compares everything. Needs an E-Sys whose Java still has
+  Nashorn (3.x or 25.x), and the old script from git history (`git show f33e755:esys/legacy/agent.js`).
 - `Live`: starts E-Sys with `-Docm.main=openlauncher.agent.Live` and works all the tools through their buttons: Apply, Compare NCD, FA Helper, PsdZ,
-  auto-backup, and DTC against a pretend gateway. 25 checks; nothing is saved and no car is needed.
+  auto-backup, and DTC against a pretend gateway. 24 checks; nothing is saved and no car is needed.
 
 ## What else was considered
 | Option | Why not |

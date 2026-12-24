@@ -1,7 +1,7 @@
 //! Shared Appendix C strings, name marking helpers, comment joining, and XML attribute quoting.
 //!
-//! These constants must stay byte-identical to `ocm/untrimmed.py`, `ocm/build_defdb.py`,
-//! the agent (`agent/src/openlauncher/agent/Pack.java`, checked by a test below) and `esys/legacy/agent.js`.
+//! These constants must stay byte-identical to `ocm/untrimmed.py`, `ocm/build_defdb.py` and
+//! the agent (`agent/src/openlauncher/agent/Pack.java`, checked by a test below).
 
 /// Suffix appended once to every function name not proven for the current CAFD version.
 pub const UNVERIFIED: &str = " (?)";

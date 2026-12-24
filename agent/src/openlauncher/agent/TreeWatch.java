@@ -1,9 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
-import com.bmw.esys.domain.jaxb.caf1.TInterpretations;
-import com.bmw.esys.domain.jaxb.caf1.TParamCluster;
-import com.bmw.esys.domain.jaxb.fp.TFzgProfil;
 import com.bmw.esys.gui.component.DefaultValidatingTreeNode;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
@@ -75,8 +71,10 @@ final class TreeWatch implements PropertyChangeListener {
     for (JTree t : now) {
       try {
         Object d = document(t);
-        if (d instanceof Caf1 && names.stale((Caf1) d)) names.prepare((Caf1) d);
-        else if (!(d instanceof TFzgProfil && names.stale((TFzgProfil) d))) continue;
+        Caf caf = Caf.MODEL.caf(d);
+        Profile fp = caf != null ? null : Profile.of(d);
+        if (caf != null ? !names.stale(caf) : fp == null || !names.stale(fp)) continue;
+        if (caf != null) names.prepare(caf);
         SwingUtilities.invokeLater(() -> show(t));
       } catch (Throwable e) {
         // E-Sys was changing the tree just now: the next round looks again
@@ -86,8 +84,10 @@ final class TreeWatch implements PropertyChangeListener {
 
   private void show(JTree tree) {
     try {
-      Object d = document(tree);
-      if (labels && (d instanceof Caf1 ? names.label((Caf1) d) : d instanceof TFzgProfil && names.label((TFzgProfil) d))) refresh(tree);
+      Object d = labels ? document(tree) : null;
+      Caf caf = Caf.MODEL.caf(d);
+      Profile fp = caf != null ? null : Profile.of(d);
+      if (caf != null ? names.label(caf) : fp != null && names.label(fp)) refresh(tree);
       for (java.util.function.Consumer<JTree> l : listeners) l.accept(tree);
     } catch (Throwable e) {
       Log.log("Labelling error: " + Log.why(e));
@@ -110,11 +110,11 @@ final class TreeWatch implements PropertyChangeListener {
       if (!(node.getChildAt(i) instanceof DefaultValidatingTreeNode)) continue;
       DefaultValidatingTreeNode child = (DefaultValidatingTreeNode) node.getChildAt(i);
       Object o = child.getUserObjectNoWrapper();
-      if (o instanceof TInterpretations) {
+      if (Caf.MODEL.isRead(o)) {
         if (child.getChildCount() > 0) {
           try { esys.refreshValueList(child.getChildAt(0)); } catch (RuntimeException e) { /* a node without a list */ }
         }
-      } else if (!(o instanceof TParamCluster) && child.getChildCount() > 0) {
+      } else if (!Caf.MODEL.isValue(o) && child.getChildCount() > 0) {
         valueLists(child, esys);
       }
     }

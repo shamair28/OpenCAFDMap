@@ -59,7 +59,7 @@ public final class Main {
         exe == null || runtime == null ? null : new OnDemand(exe, runtime));
     Esys esys = Esys.get();
     boolean tools = Props.feature("tools"), backup = Props.feature("backup");
-    if (tools && !Esys.exists("com.bmw.esys.gui.outlookbar.OutlookBarPanel")) { tools = false; Log.log("OpenLauncher section: this E-Sys has no outlook bar, tools not added"); }
+    if (tools && Esys.BAR == null) { tools = false; Log.log("OpenLauncher section: this E-Sys has no outlook bar, tools not added"); }
     if ((tools || backup) && esys == null) { tools = backup = false; Log.log("Tools and FA/SVT backup off: OpenLauncher doesn't know this E-Sys's windows"); }
 
     TreeWatch trees = new TreeWatch(names, Props.feature("labels"));

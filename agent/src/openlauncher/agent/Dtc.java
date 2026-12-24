@@ -1,11 +1,9 @@
 package openlauncher.agent;
 
 import com.bmw.esys.domain.ConnectionProperties;
-import com.bmw.esys.domain.control.ConnectionLogic;
 import com.bmw.esys.domain.jaxb.svt.TDiagnosticAddress;
 import com.bmw.esys.domain.jaxb.svt.TECU;
 import com.bmw.esys.domain.jaxb.svt.TSVT;
-import com.bmw.esys.domain.psdz.PsdzConnectionFactory;
 import com.bmw.esys.domain.svt.SvtLogic;
 import com.bmw.psdz.api.VehicleId;
 import java.awt.BorderLayout;
@@ -188,12 +186,8 @@ final class Dtc {
 
   // ---------------------------------------------------------------- E-Sys's connection and module names
 
-  private static ConnectionLogic logic() {
-    try { return ConnectionLogic.getInstance(); } catch (Throwable e) { return null; }
-  }
-
-  private static boolean connected(ConnectionLogic l) {
-    try { return l != null && l.isConnected(); } catch (Throwable e) { return false; }
+  private static boolean connected() {
+    try { return Psdz.API.connected(); } catch (Throwable e) { return false; }
   }
 
   /**
@@ -205,20 +199,26 @@ final class Dtc {
    * @param search may ask PsdZ to search the network when E-Sys has no list (slow: never on Swing's thread)
    */
   List<String> addresses(boolean search) {
-    ConnectionLogic l = logic();
-    if (l != null && !connected(l)) return Collections.emptyList();
-    ConnectionProperties cp = l == null ? null : l.getLastConnection();
+    ConnectionProperties cp = null;
+    VehicleId[] known = null;
+    try {
+      if (!Psdz.API.connected()) return Collections.emptyList();
+      cp = Psdz.API.connection();
+      known = Psdz.API.knownCars();
+    } catch (Throwable e) {
+      // what E-Sys's window knows is enough
+    }
     if (cp == null && esys.currentConnection() instanceof ConnectionProperties) cp = (ConnectionProperties) esys.currentConnection();
     if (cp == null) return Collections.emptyList();
     if (!Text.blank(cp.getUrl())) return Collections.singletonList(cp.getUrl());
     List<String> want = new ArrayList<>();
     if (!Text.blank(cp.getGatewayVin())) want.add(cp.getGatewayVin());
-    if (!Text.blank(cp.getVehicleInfo())) want.add(cp.getVehicleInfo());
-    Object known = l == null ? null : Esys.get(l, ConnectionLogic.class, "connectionVin");
-    List<String> found = known instanceof VehicleId[] ? urls((VehicleId[]) known, want) : Collections.emptyList();
+    String info = Psdz.API.vehicleInfo(cp);
+    if (!Text.blank(info)) want.add(info);
+    List<String> found = urls(known, want);
     if (!found.isEmpty() || !search) return found;
     try {      // nothing remembered: ask PsdZ for the vehicles on the network, as E-Sys's Open Connection dialog does
-      return urls(PsdzConnectionFactory.getInstance().requestAvailableVehicles(), want);
+      return urls(Psdz.API.findCars(), want);
     } catch (Throwable e) {
       return Collections.emptyList();
     }
@@ -245,20 +245,19 @@ final class Dtc {
   }
 
   /**
-   * A car's gateway takes one tester connection at a time, so while E-Sys is connected DTC borrows its connection: it closes it with E-Sys's own
-   * ConnectionLogic, does its work, and reopens it with the same settings. Returns null when there was nothing to borrow.
+   * A car's gateway takes one tester connection at a time, so while E-Sys is connected DTC borrows its connection: it closes it as E-Sys itself does, does
+   * its work, and reopens it with the same settings. False: there was nothing to borrow.
    */
-  private static ConnectionLogic borrow() throws Exception {
-    ConnectionLogic l = logic();
-    if (!connected(l)) return null;
-    l.closeConnection();
+  private static boolean borrow() throws Exception {
+    if (!connected()) return false;
+    Psdz.API.disconnect();
     Log.log("DTC: E-Sys's connection closed for DTC");
-    return l;
+    return true;
   }
 
-  private static boolean giveBack(ConnectionLogic l) {
-    try { l.reopenConnection(); } catch (Throwable e) { Log.log("DTC: reopening E-Sys's connection failed: " + Log.why(e)); }
-    boolean ok = connected(l);
+  private static boolean giveBack() {
+    try { Psdz.API.reconnect(); } catch (Throwable e) { Log.log("DTC: reopening E-Sys's connection failed: " + Log.why(e)); }
+    boolean ok = connected();
     Log.log("DTC: E-Sys's connection " + (ok ? "reopened" : "NOT reopened"));
     return ok;
   }
@@ -305,7 +304,7 @@ final class Dtc {
       if (svt instanceof TSVT && ((TSVT) svt).getStandardSVT() != null) {
         for (TECU e : ((TSVT) svt).getStandardSVT().getEcu()) {
           if (e.getDiagnosticAddresses() == null) continue;
-          for (TDiagnosticAddress d : e.getDiagnosticAddresses().getDiagnosticAddress()) names.put(Text.number(d.getPhysicalOffset()), e.getBaseVariant());
+          for (TDiagnosticAddress d : e.getDiagnosticAddresses().getDiagnosticAddress()) names.put(Text.number(String.valueOf(Esys.call(d, "getPhysicalOffset"))), e.getBaseVariant());
         }
       }
       return false;
@@ -431,13 +430,13 @@ final class Dtc {
     busy(true);
     status.setText(label + "...");
     Ui.background("DTC", () -> {
-      ConnectionLogic borrowed = null;
+      boolean borrowed = false;
       try {
         List<String> urls = typed.isEmpty() ? addresses(true) : Collections.singletonList(typed);      // before borrowing: needs E-Sys connected
         if (urls.isEmpty()) { say("Connect E-Sys to the car first."); return; }
         borrowed = borrow();
         say("Finding the car's modules...");
-        try (Car c = connect(urls, borrowed != null ? 5 : 1)) {
+        try (Car c = connect(urls, borrowed ? 5 : 1)) {
           if (typed.isEmpty()) Ui.later(() -> setGateway(c.url));
           job.run(c);
         }
@@ -445,7 +444,7 @@ final class Dtc {
         Log.log("DTC: " + Log.why(e));
         say("No connection: " + (e instanceof IOException ? e.getMessage() : Log.why(e)));
       } finally {
-        if (borrowed != null && !giveBack(borrowed))
+        if (borrowed && !giveBack())
           Ui.later(() -> status.setText(status.getText() + " E-Sys's connection couldn't be reopened: use Open Connection."));
         Ui.later(() -> busy(false));
       }

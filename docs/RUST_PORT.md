@@ -36,7 +36,7 @@ Copy-Item target\release\OpenLauncher.exe .\OpenLauncher.exe
 ## The agent inside E-Sys
 
 `agent/` (Java) → `esys/openlauncher-agent.jar`. It replaced the Nashorn scripts on this branch; how it works, how to build and test it, and how to support
-another E-Sys version: [AGENT.md](AGENT.md). `esys/legacy` has the scripts E-Sys 3.x (Java 8) still uses.
+another E-Sys version: [AGENT.md](AGENT.md). The same jar is used for E-Sys 3.x, 25.x and 26.x.
 
 ## Branch & Updater Notes
 

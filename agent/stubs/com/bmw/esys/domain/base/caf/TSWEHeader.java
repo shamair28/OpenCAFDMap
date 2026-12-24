@@ -1,0 +1,10 @@
+package com.bmw.esys.domain.base.caf;
+
+/** Compile-only stand-in for the E-Sys 3.x interface of this name, never in the jar. */
+public interface TSWEHeader {
+  TSWEIdent getCafIdent();
+
+  String getEcuName();
+
+  void setEcuName(String v);
+}

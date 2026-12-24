@@ -188,7 +188,6 @@ struct SettingsForm {
     cheat_sheets_dir: String,
     ista_db: String,
     export_all_versions: bool,
-    try_untested_esys: bool,
 }
 
 impl SettingsForm {
@@ -214,7 +213,6 @@ impl SettingsForm {
             cheat_sheets_dir: cfg.cheat_sheets_dir.clone(),
             ista_db: cfg.ista_db.clone(),
             export_all_versions: cfg.export_all_versions,
-            try_untested_esys: cfg.try_untested_esys,
         }
     }
 }
@@ -646,7 +644,6 @@ impl LauncherApp {
         self.cfg.cheat_sheets_dir = self.form.cheat_sheets_dir.trim().to_string();
         self.cfg.ista_db = self.form.ista_db.trim().to_string();
         self.cfg.export_all_versions = self.form.export_all_versions;
-        self.cfg.try_untested_esys = self.form.try_untested_esys;
 
         if let Err(e) = config::save(&self.root, &self.cfg) {
             self.write_log(format!("ERROR: could not save config.json: {e}"));
@@ -2649,7 +2646,6 @@ impl LauncherApp {
             || self.form.cheat_sheets_dir.trim() != cur.cheat_sheets_dir.trim()
             || self.form.ista_db.trim() != cur.ista_db.trim()
             || self.form.export_all_versions != cur.export_all_versions
-            || self.form.try_untested_esys != cur.try_untested_esys
     }
 
     fn ui_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -3243,11 +3239,6 @@ impl LauncherApp {
                     "Export every CAFD version (bigger; otherwise the newest 3 plus the versions in your BimmerCode backups)",
                 );
                 ui.checkbox(&mut self.form.export_all_versions, export_lbl);
-                ui.add_space(4.0);
-                let try_lbl = self.t(
-                    "Try anyway: allow Cheat Sheet Apply on E-Sys versions OpenLauncher wasn't tested with (tested: 25.x and 26.x)",
-                );
-                ui.checkbox(&mut self.form.try_untested_esys, try_lbl);
             });
     }
 
@@ -4146,7 +4137,6 @@ mod tests {
         assert_eq!(form.series, "G020");
         assert_eq!(form.context, "G20_LCI_US_330ixDrive_89FF.xml");
         assert!(!form.export_all_versions);
-        assert!(!form.try_untested_esys);
     }
 
     #[test]

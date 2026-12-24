@@ -29,17 +29,6 @@ final class Props {
 
   static final String ESYS_VERSION = get("esysVersion", "");
 
-  /** Was OpenLauncher tested with this E-Sys version? Tools that edit E-Sys's documents ask this first. */
-  static boolean testedEsys() {
-    for (String p : get("testedEsys", "25.,26.").split(",")) if (!p.isEmpty() && ESYS_VERSION.startsWith(p)) return true;
-    return false;
-  }
-
-  /** The soft gate for Apply: a tested E-Sys version, or "Try anyway" in OpenLauncher. */
-  static boolean applyAllowed() {
-    return testedEsys() || "1".equals(get("tryUntested"));
-  }
-
   static String versionText() {
     return ESYS_VERSION.isEmpty() ? "(unknown version)" : ESYS_VERSION;
   }

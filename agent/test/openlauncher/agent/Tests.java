@@ -1,12 +1,21 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
-import com.bmw.esys.domain.jaxb.caf1.TData;
-import com.bmw.esys.domain.jaxb.caf1.TDatagroup;
-import com.bmw.esys.domain.jaxb.caf1.TFunction;
-import com.bmw.esys.domain.jaxb.caf1.TInterpretations;
-import com.bmw.esys.domain.jaxb.caf1.TStorageInfo;
-import com.bmw.esys.domain.jaxb.caf1.TValue;
+import com.bmw.esys.domain.base.caf.TCAF;
+import com.bmw.esys.domain.base.caf.TData;
+import com.bmw.esys.domain.base.caf.TDatagroup;
+import com.bmw.esys.domain.base.caf.TFunction;
+import com.bmw.esys.domain.base.caf.TInterpretations;
+import com.bmw.esys.domain.base.caf.TParamCluster;
+import com.bmw.esys.domain.base.caf.TSWEHeader;
+import com.bmw.esys.domain.base.caf.TSWEIdent;
+import com.bmw.esys.domain.base.caf.TStorageInfo;
+import com.bmw.esys.domain.base.caf.TValue;
+import com.bmw.esys.domain.base.fal.TFaList;
+import com.bmw.esys.domain.base.fal.TFzgAuftrag;
+import com.bmw.esys.domain.base.fal.THeader;
+import com.bmw.esys.domain.base.fal.TStandardFA;
+import com.bmw.esys.domain.base.fp.TCategory;
+import com.bmw.esys.domain.base.fp.TFzgProfil;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -14,6 +23,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -23,6 +33,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -107,53 +118,150 @@ public final class Tests {
     eq("0000ABCD", Text.pad("abcd", 8));
   }
 
-  // ---------------------------------------------------------------- a small CAFD
+  // ---------------------------------------------------------------- a small CAFD, made of the classes of each E-Sys generation
 
-  static TValue value(String hex) {
-    TValue v = new TValue();
-    TValue.UnitVal u = new TValue.UnitVal();
+  /** The tests about names run once with E-Sys 25.x's CAFD classes and once with E-Sys 3.x's: the results must be the same. */
+  abstract static class Make {
+    /** our view of an object -> E-Sys's object */
+    final Map<Object, Object> raw = new IdentityHashMap<>();
+
+    <T> T know(T view, Object model) { raw.put(view, model); return view; }
+
+    abstract Caf caf(String id, String main, String sub, String patch);
+
+    abstract Caf.Group group(Caf c, String address, String kind);
+
+    Caf.Group group(Caf c, String address) { return group(c, address, null); }
+
+    abstract Caf.Function fn(Caf.Group g, int start, int end, String mask, String read, String... values);
+  }
+
+  static byte[] bytes(String hex) {
     byte[] b = new byte[hex.length() / 2];
     for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
-    u.setValue(b);
-    v.getUnitVal().add(u);
-    return v;
+    return b;
   }
 
-  static TFunction fn(TDatagroup g, int start, int end, String mask, String read, String... values) {
-    TDatagroup.Function f = new TDatagroup.Function();
-    TStorageInfo s = new TStorageInfo();
-    s.setStart(BigInteger.valueOf(start));
-    s.setEnd(BigInteger.valueOf(end));
-    s.setMask(new TStorageInfo.Mask());
-    s.getMask().setValue(mask);
-    f.setStorageInfo(s);
-    for (String v : values) {
-      TFunction.CondParam p = new TFunction.CondParam();
-      p.setValues(value(v));
-      f.getCondParam().add(p);
+  static final class Make25 extends Make {
+    static com.bmw.esys.domain.jaxb.caf1.TValue value(String hex) {
+      com.bmw.esys.domain.jaxb.caf1.TValue v = new com.bmw.esys.domain.jaxb.caf1.TValue();
+      com.bmw.esys.domain.jaxb.caf1.TValue.UnitVal u = new com.bmw.esys.domain.jaxb.caf1.TValue.UnitVal();
+      u.setValue(bytes(hex));
+      v.getUnitVal().add(u);
+      return v;
     }
-    TInterpretations i = new TInterpretations();
-    i.setValues(value(read));
-    f.setInterpretation(i);
-    g.getFunction().add(f);
-    return f;
+
+    @Override Caf caf(String id, String main, String sub, String patch) {
+      com.bmw.esys.domain.jaxb.caf1.Caf1 c = new com.bmw.esys.domain.jaxb.caf1.Caf1();
+      c.getSweHeader().getCafIdent().setId(id);
+      c.getSweHeader().getCafIdent().setMainVersion(main);
+      c.getSweHeader().getCafIdent().setSubVersion(sub);
+      c.getSweHeader().getCafIdent().setPatchVersion(patch);
+      return new Caf25(c);
+    }
+
+    @Override Caf.Group group(Caf c, String address, String kind) {
+      com.bmw.esys.domain.jaxb.caf1.TData.Datagroup g = new com.bmw.esys.domain.jaxb.caf1.TData.Datagroup();
+      g.setAddress(address);
+      if (kind != null) g.setDatagroupClass(kind);
+      ((com.bmw.esys.domain.jaxb.caf1.Caf1) c.model()).getData().getDatagroup().add(g);
+      return know(new Caf25.GroupOf(g), g);
+    }
+
+    @Override Caf.Function fn(Caf.Group g, int start, int end, String mask, String read, String... values) {
+      com.bmw.esys.domain.jaxb.caf1.TDatagroup.Function f = new com.bmw.esys.domain.jaxb.caf1.TDatagroup.Function();
+      com.bmw.esys.domain.jaxb.caf1.TStorageInfo s = new com.bmw.esys.domain.jaxb.caf1.TStorageInfo();
+      s.setStart(BigInteger.valueOf(start));
+      s.setEnd(BigInteger.valueOf(end));
+      s.setMask(new com.bmw.esys.domain.jaxb.caf1.TStorageInfo.Mask());
+      s.getMask().setValue(mask);
+      f.setStorageInfo(s);
+      for (String v : values) {
+        com.bmw.esys.domain.jaxb.caf1.TFunction.CondParam p = new com.bmw.esys.domain.jaxb.caf1.TFunction.CondParam();
+        p.setValues(value(v));
+        f.getCondParam().add(p);
+      }
+      com.bmw.esys.domain.jaxb.caf1.TInterpretations i = new com.bmw.esys.domain.jaxb.caf1.TInterpretations();
+      i.setValues(value(read));
+      f.setInterpretation(i);
+      ((com.bmw.esys.domain.jaxb.caf1.TDatagroup) raw.get(g)).getFunction().add(f);
+      return new Caf25.FunctionOf(f);
+    }
   }
 
-  static TDatagroup group(Caf1 c, String address) {
-    TData.Datagroup g = new TData.Datagroup();
-    g.setAddress(address);
-    c.getData().getDatagroup().add(g);
-    return g;
+  /**
+   * An object for one of E-Sys 3.x's JAXB 1 interfaces: keeps what's set, makes its lists by itself, and is equal only to itself, like theirs.
+   *
+   * @param with name, value, name, value: what the interface only lets us read
+   */
+  @SuppressWarnings("unchecked")
+  static <T> T bean(Class<T> type, Object... with) {
+    Map<String, Object> has = new java.util.HashMap<>();
+    for (int i = 0; i < with.length; i += 2) has.put((String) with[i], with[i + 1]);
+    return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (self, m, a) -> {
+      String n = m.getName();
+      if (n.equals("equals")) return self == a[0];
+      if (n.equals("hashCode")) return System.identityHashCode(self);
+      if (n.equals("toString")) return type.getSimpleName() + has;
+      if (n.startsWith("set")) { has.put(n.substring(3), a[0]); return null; }
+      if (m.getReturnType() == List.class) return has.computeIfAbsent(n.substring(3), k -> new ArrayList<>());
+      Object v = has.get(n.substring(3));
+      return v != null || !m.getReturnType().isPrimitive() ? v : m.getReturnType() == short.class ? (Object) (short) 0 : (Object) 0;
+    });
   }
 
-  static Caf1 caf(String id, String main, String sub, String patch) {
-    Caf1 c = new Caf1();
-    c.getSweHeader().getCafIdent().setId(id);
-    c.getSweHeader().getCafIdent().setMainVersion(main);
-    c.getSweHeader().getCafIdent().setSubVersion(sub);
-    c.getSweHeader().getCafIdent().setPatchVersion(patch);
-    return c;
+  @SuppressWarnings("unchecked")
+  static final class Make3 extends Make {
+    static TValue value(String hex) {
+      TValue v = bean(TValue.class);
+      TValue.UnitValType u = bean(TValue.UnitValType.class);
+      u.setValue(bytes(hex));
+      v.getUnitVal().add(u);
+      return v;
+    }
+
+    @Override Caf caf(String id, String main, String sub, String patch) {
+      TSWEIdent i = bean(TSWEIdent.class);
+      i.setId(id);
+      i.setMainVersion(main);
+      i.setSubVersion(sub);
+      i.setPatchVersion(patch);
+      return new Caf3(bean(TCAF.class, "SweHeader", bean(TSWEHeader.class, "CafIdent", i), "Data", bean(TData.class)));
+    }
+
+    @Override Caf.Group group(Caf c, String address, String kind) {
+      TDatagroup g = bean(TDatagroup.class);
+      g.setAddress(address);
+      g.setName(".");
+      if (kind != null) g.setDatagroupClass(kind);
+      ((TCAF) c.model()).getData().getDatagroup().add(g);
+      return know(new Caf3.GroupOf(g), g);
+    }
+
+    @Override Caf.Function fn(Caf.Group g, int start, int end, String mask, String read, String... values) {
+      TFunction f = bean(TFunction.class);
+      f.setName(".");
+      TStorageInfo s = bean(TStorageInfo.class);
+      s.setStart(BigInteger.valueOf(start));
+      s.setEnd(BigInteger.valueOf(end));
+      TStorageInfo.MaskType m = bean(TStorageInfo.MaskType.class);
+      m.setValue(mask);
+      s.setMask(m);
+      f.setStorageInfo(s);
+      for (String v : values) {
+        TParamCluster p = bean(TParamCluster.class);
+        p.setValues(value(v));
+        f.getCondParam().add(p);
+      }
+      TInterpretations i = bean(TInterpretations.class);
+      i.setValues(value(read));
+      f.setInterpretation(i);
+      ((TDatagroup) raw.get(g)).getFunction().add(f);
+      return new Caf3.FunctionOf(f);
+    }
   }
+
+  static Make[] both() { return new Make[] { new Make25(), new Make3() }; }
 
   static final String DEF = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<CafdDefinition schemaVersion=\"2\" ecu=\"TEST_ECU\">\n<Group id=\"3000\" name=\"A &amp; B\">\n"
       + "<Function name=\"LIGHT\" start=\"0\" end=\"0\" mask=\"00000001b\" comment=\"what it does\"><Value code=\"00\" label=\"wert_01 aus\" idx=\"0\"/>"
@@ -161,27 +269,28 @@ public final class Tests {
       + "<Function name=\"3000_0_0_254\" start=\"0\" end=\"0\" mask=\"11111110b\"><Value code=\"02\" label=\"wert_01 [SA5AC]\" idx=\"0\"/></Function>\n</Group></CafdDefinition>\n";
 
   static void testLabelsFromADefinition() throws Exception {
-    Caf1 c = caf("7083", "1", "2", "3");
-    TDatagroup g = group(c, "3000"), sys = group(c, "3001");
-    sys.setDatagroupClass("SYSTEM");
-    TFunction f = fn(g, 0, 0, "00000001b", "01", "00", "01", "01"), h = fn(g, 0, 0, "11111110b", "09", "02"), other = fn(g, 1, 2, "11111111b", "0102"), s = fn(sys, 0, 0, "11111111b", "00", "00");
     Def d = Def.load(file("def.xml", DEF));
-    Labeller.Id id = Labeller.Id.of(c);
-    eq("CAFD_00007083_001_002_003", id.tag());
-    Labeller.label(c, id, d, null);
-    eq("TEST_ECU", c.getSweHeader().getEcuName());
-    eq("A & B", g.getName());
-    eq("LIGHT", f.getName());
-    eq("what it does", f.getComment());
-    eq("wert_01 aus", f.getCondParam().get(0).getParamName());
-    eq("wert_02 an", f.getCondParam().get(1).getParamName());
-    eq("wert_03 an [default]", f.getCondParam().get(2).getParamName());                     // the same code twice: by position
-    eq("wert_02 an", f.getInterpretation().getParamName());
-    eq("wert_01 [SA5AC]", h.getCondParam().get(0).getParamName());
-    eq("custom_wert", h.getInterpretation().getParamName());                                // a value the CAFD doesn't list
-    eq("A & B_Byte_1_2", other.getName());
-    eq(".", s.getName());                                                                   // SYSTEM groups keep their own names
-    eq(".", sys.getName());
+    for (Make m : both()) {
+      Caf c = m.caf("7083", "1", "2", "3");
+      Caf.Group g = m.group(c, "3000"), sys = m.group(c, "3001", "SYSTEM");
+      Caf.Function f = m.fn(g, 0, 0, "00000001b", "01", "00", "01", "01"), h = m.fn(g, 0, 0, "11111110b", "09", "02"), other = m.fn(g, 1, 2, "11111111b", "0102"),
+          s = m.fn(sys, 0, 0, "11111111b", "00", "00");
+      eq("CAFD_00007083_001_002_003", c.id().tag());
+      Labeller.label(c, c.id(), d, null);
+      eq("TEST_ECU", c.ecu());
+      eq("A & B", g.name());
+      eq("LIGHT", f.name());
+      eq("what it does", f.comment());
+      eq("wert_01 aus", f.values().get(0).name());
+      eq("wert_02 an", f.values().get(1).name());
+      eq("wert_03 an [default]", f.values().get(2).name());                                 // the same code twice: by position
+      eq("wert_02 an", f.read().name());
+      eq("wert_01 [SA5AC]", h.values().get(0).name());
+      eq("custom_wert", h.read().name());                                                   // a value the CAFD doesn't list
+      eq("A & B_Byte_1_2", other.name());
+      eq(".", s.name());                                                                    // SYSTEM groups keep their own names
+      eq(".", sys.name());
+    }
   }
 
   static File packs(String bmw, String transferred, String rejected) throws IOException {
@@ -196,12 +305,16 @@ public final class Tests {
   static String row(String... cells) { return String.join("\t", Arrays.copyOf(cells, 9)).replace("null", "") + "\n"; }
 
   static void testLabelsFromPacks() throws Exception {
-    Caf1 c = caf("7083", "34", "85", "8");
-    TDatagroup g = group(c, "3000"), t = group(c, "3010"), p = group(c, "3020");
-    TFunction own = fn(g, 0, 0, "00000001b", "01", "00", "01"), versions = fn(g, 1, 1, "11111111b", "00", "00", "01"), strange = fn(g, 2, 2, "11111111b", "07", "07");
-    TFunction moved = fn(t, 0, 0, "11111111b", "00", "00", "01", "02"), gap = fn(t, 1, 1, "11111111b", "00", "00", "01", "05");
-    TFunction field = fn(p, 4, 4, "11111111b", "00", "00", "01"), flag = fn(p, 5, 5, "00000001b", "00", "00", "01");
-    String hg = Labeller.layoutHash(g.getFunction()), ht = Labeller.layoutHash(t.getFunction());
+    for (Make m : both()) labelsFromPacks(m);
+  }
+
+  private static void labelsFromPacks(Make m) throws Exception {
+    Caf c = m.caf("7083", "34", "85", "8");
+    Caf.Group g = m.group(c, "3000"), t = m.group(c, "3010"), p = m.group(c, "3020");
+    Caf.Function own = m.fn(g, 0, 0, "00000001b", "01", "00", "01"), versions = m.fn(g, 1, 1, "11111111b", "00", "00", "01"), strange = m.fn(g, 2, 2, "11111111b", "07", "07");
+    Caf.Function moved = m.fn(t, 0, 0, "11111111b", "00", "00", "01", "02"), gap = m.fn(t, 1, 1, "11111111b", "00", "00", "01", "05");
+    Caf.Function field = m.fn(p, 4, 4, "11111111b", "00", "00", "01"), flag = m.fn(p, 5, 5, "00000001b", "00", "00", "01");
+    String hg = Labeller.layoutHash(g.functions()), ht = Labeller.layoutHash(t.functions());
     eq(16, hg.length());
     String bmw = "# comment\n" + row("G", "3000", hg, "", "", "", "", "Licht") + row("F", "3000", hg, "0", "0", "00000001b", "", "OWN_NAME")
         + row("V", "3000", hg, "0", "0", "00000001b", "00", "aus") + row("V", "3000", hg, "0", "0", "00000001b", "01", "an")
@@ -215,45 +328,49 @@ public final class Tests {
         + row("V", "3010", ht, "1", "1", "11111111b", "00", "a") + row("F", "3020", "bbbbbbbbbbbbbbbb", "5", "5", "00000001b", "", "FLAG");
     String rej = row("F", "3000", "x", "0", "0", "00000001b", "", "PLUS_NAME", "BMW's own name for this field in this layout is own_name / else");
     Pack pack = Pack.load(packs(bmw, tr, rej), "00007083");
-    Labeller.Stats st = Labeller.label(c, Labeller.Id.of(c), null, pack);
-    eq("CAFD_00007083", c.getSweHeader().getEcuName());
-    eq("Licht", g.getName());
-    eq("OWN_NAME", own.getName());
-    eq("E-Sys Plus's reference names this field PLUS_NAME", own.getComment());
-    eq("wert_02 an", own.getCondParam().get(1).getParamName());
-    eq("wert_02 an", own.getInterpretation().getParamName());
-    eq("OLDER (?)", versions.getName());                                                     // no packaged version is this one: the nearest, unproven
-    yes(versions.getComment().contains("034_085_001"), versions.getComment());
-    eq("OTHER_CODES (?)", strange.getName());                                                // BMW's name, but this CAFD's value isn't in that version
-    eq(Pack.VALUES_NOTE, strange.getComment());
-    eq("Transfer", t.getName());
-    eq("MOVED (?)", moved.getName());
-    eq("wert_03 ?", moved.getCondParam().get(2).getParamName());
-    eq("Transfer_Byte_1", gap.getName());                                                    // a transferred name needs a name for every value
-    eq("Sonst", p.getName());
-    eq("BY_FIELD (?)", field.getName());
-    eq("wert_02 ein", field.getCondParam().get(1).getParamName());
-    eq("Sonst_Byte_5", flag.getName());                                                      // two codes are too few to match by field
+    Labeller.Stats st = Labeller.label(c, c.id(), null, pack);
+    eq("CAFD_00007083", c.ecu());
+    eq("Licht", g.name());
+    eq("OWN_NAME", own.name());
+    eq("E-Sys Plus's reference names this field PLUS_NAME", own.comment());
+    eq("wert_02 an", own.values().get(1).name());
+    eq("wert_02 an", own.read().name());
+    eq("OLDER (?)", versions.name());                                                     // no packaged version is this one: the nearest, unproven
+    yes(versions.comment().contains("034_085_001"), versions.comment());
+    eq("OTHER_CODES (?)", strange.name());                                                // BMW's name, but this CAFD's value isn't in that version
+    eq(Pack.VALUES_NOTE, strange.comment());
+    eq("Transfer", t.name());
+    eq("MOVED (?)", moved.name());
+    eq("wert_03 ?", moved.values().get(2).name());
+    eq("Transfer_Byte_1", gap.name());                                                    // a transferred name needs a name for every value
+    eq("Sonst", p.name());
+    eq("BY_FIELD (?)", field.name());
+    eq("wert_02 ein", field.values().get(1).name());
+    eq("Sonst_Byte_5", flag.name());                                                      // two codes are too few to match by field
     eq(1, st.byField);
     eq(1, st.transferred);
   }
 
   static void testLabellingAgainStartsFromTheOriginalNames() throws Exception {
+    for (Make m : both()) labelAgain(m);
+  }
+
+  private static void labelAgain(Make m) throws Exception {
     File defs = new File(tmp, "again");
     file("again/CAFD_00007083_001_002_003.xml", DEF);
     Names n = new Names(defs, null, "G020", null);
-    Caf1 c = caf("7083", "1", "2", "3");
-    TFunction f = fn(group(c, "3000"), 0, 0, "00000001b", "01", "00", "01");
+    Caf c = m.caf("7083", "1", "2", "3");
+    Caf.Function f = m.fn(m.group(c, "3000"), 0, 0, "00000001b", "01", "00", "01");
     yes(n.stale(c), "new");
     yes(n.label(c), "first");
     yes(!n.stale(c) && !n.label(c), "nothing new");
-    eq("LIGHT", f.getName());
+    eq("LIGHT", f.name());
     File d = file("again/CAFD_00007083_001_002_003.xml", DEF.replace("LIGHT", "").replace("what it does", ""));
     yes(d.setLastModified(d.lastModified() + 5000), "time");
     yes(n.stale(c), "changed file");
     yes(n.label(c), "again");
-    eq("A & B_Byte_0", f.getName());
-    eq(null, f.getComment());                                                                // the old name's comment is gone too
+    eq("A & B_Byte_0", f.name());
+    eq(null, f.comment());                                                                // the old name's comment is gone too
   }
 
   static void testContributedDefinitions() throws Exception {
@@ -322,9 +439,14 @@ public final class Tests {
     eq("an", l.get(0).steps.get(0).value);
     eq("(no description)", l.get(1).description);
 
-    Caf1 c = caf("7083", "1", "2", "3");
-    TFunction f = fn(group(c, "3000"), 0, 0, "00000001b", "00", "00", "01");
-    Labeller.label(c, Labeller.Id.of(c), Def.load(file("def2.xml", DEF)), null);
+    for (Make m : both()) checkSheets(m, l);
+  }
+
+  private static void checkSheets(Make m, List<CheatSheet.Code> l) throws Exception {
+    l.get(0).steps.get(0).value = "an";
+    Caf c = m.caf("7083", "1", "2", "3");
+    Caf.Function f = m.fn(m.group(c, "3000"), 0, 0, "00000001b", "00", "00", "01");
+    Labeller.label(c, c.id(), Def.load(file("def2.xml", DEF)), null);
     CheatSheet.Index x = new CheatSheet.Index();
     CheatSheet.Hit h = new CheatSheet.Hit();
     h.function = f;
@@ -380,6 +502,83 @@ public final class Tests {
     yes(r.items.stream().anyMatch(i -> i.text.contains("outside 8888's production (03/2019–07/2022)")), "production");
     o.typeKey = "ZZZZ";
     eq(FaTables.Level.BAD, t.check(o).items.get(0).level);
+  }
+
+  static void testPsdzDataNewerThanESys() {
+    yes(FaHelper.dataTooNew(new Exception("C019", new RuntimeException(new NoSuchMethodError("shouldGatherKisExplainInfo")))), "KIS calls what this E-Sys doesn't have");
+    yes(!FaHelper.dataTooNew(new Exception("C019", new RuntimeException("no such type key"))), "another problem");
+  }
+
+  /** E-Sys 3.x's vehicle order: read, changed, compared (25.x's needs an E-Sys, agent/test/Live does it) */
+  @SuppressWarnings("unchecked")
+  static void testVehicleOrdersOfESys3() throws Exception {
+    TFaList l = bean(TFaList.class);
+    for (String key : new String[] { "8888", "9999" }) {
+      TFzgAuftrag.StandardFAType s = bean(TFzgAuftrag.StandardFAType.class, "SaCodes", bean(TStandardFA.SaCodesType.class), "HoCodes", bean(TStandardFA.HoCodesType.class),
+          "ECodes", bean(TStandardFA.ECodesType.class));
+      s.setSeries("G020");
+      s.setTypeKey(key);
+      s.setTimeCriteria("0720");
+      s.getSaCodes().getSaCode().addAll(Arrays.asList("2TB ", "205"));
+      s.getECodes().getECode().add("E1");
+      THeader h = bean(THeader.class);
+      h.setVinLong("WBA0000000" + "0000001");
+      l.getId().add(bean(TFaList.Id.class, "Fa", bean(TFzgAuftrag.class, "Header", h, "StandardFA", s)));
+    }
+    Orders o = new Orders3.Kind3().of(l);
+    eq(null, new Orders3.Kind3().of("something else"));
+    eq(2, o.orders().size());
+    Orders.Order second = o.orders().get(1);
+    eq(1, o.orders().indexOf(second));                                                       // the same order of E-Sys, seen again
+    yes(!o.orders().get(0).equals(second), "another order");
+    eq("G020", second.series());
+    eq(17, second.vin().length());
+    FaTables.Order x = second.read();
+    eq("9999 0720 [205, 2TB] [] [E1]", x.typeKey + " " + x.timeCriteria + " " + x.sa + " " + x.ho + " " + x.e);
+    x.sa.remove("2TB");
+    x.ho.add("HO01");
+    x.timeCriteria = "";
+    second.write(x);
+    TStandardFA f = ((TFaList.Id) l.getId().get(1)).getFa().getStandardFA();
+    eq(Arrays.asList("205"), f.getSaCodes().getSaCode());
+    eq(Arrays.asList("HO01"), f.getHoCodes().getHoCode());
+    eq("0720", f.getTimeCriteria());                                                         // an empty date leaves E-Sys's
+    eq(2, ((TFaList.Id) l.getId().get(0)).getFa().getStandardFA().getSaCodes().getSaCode().size());
+    eq("", new Orders3.OrderOf(bean(TFaList.Id.class)).read().typeKey);                      // an entry without an FA
+  }
+
+  @SuppressWarnings("unchecked")
+  static void testVehicleProfileOfESys3() throws Exception {
+    file("fp/G020/FP_G030.xml", "<Fp><Category val=\"5\" name=\"Engine\"><Crit val=\"70000\" name=\"B46\"/><Crit val=\"2\" name=\"\"/></Category></Fp>");
+    TFzgProfil.HeaderType h = bean(TFzgProfil.HeaderType.class);
+    h.setMainSeries("G030");
+    TCategory c = bean(TCategory.class), other = bean(TCategory.class);
+    c.setVal((short) 5);
+    other.setVal((short) 6);
+    TCategory.CritType k = bean(TCategory.CritType.class), unnamed = bean(TCategory.CritType.class);
+    k.setVal(70000);
+    unnamed.setVal(2);
+    c.getCrit().addAll(Arrays.asList(k, unnamed));
+    TFzgProfil.StandardFPType s = bean(TFzgProfil.StandardFPType.class);
+    s.getCat().addAll(Arrays.asList(c, other));
+    Profile p = new Profile3.Kind3().of(bean(TFzgProfil.class, "Header", h, "StandardFP", s));
+    Names n = new Names(new File(tmp, "fp/G020"), null, "G020", null);
+    yes(n.stale(p) && n.label(p), "labelled");
+    yes(!n.stale(p) && !n.label(p), "nothing new");
+    eq("Engine Engine", c.getName() + " " + c.getNameEN());
+    eq("B46 B46", k.getName() + " " + k.getNameEN());
+    eq(null, unnamed.getName());
+    eq(null, other.getName());
+  }
+
+  /** The names of the classes tell {@link LinkCheck} which E-Sys versions they're for. */
+  static void testLinkCheckKnowsWhichClassesAnESysNeeds() {
+    eq(true, LinkCheck.applies("openlauncher/agent/Caf3$GroupOf.class", true));
+    eq(false, LinkCheck.applies("openlauncher/agent/Caf3.class", false));
+    eq(true, LinkCheck.applies("Orders25$Kind25.class", false));
+    eq(false, LinkCheck.applies("Psdz25.class", true));
+    eq(true, LinkCheck.applies("openlauncher/agent/Esys$V3.class", false));
+    eq(true, LinkCheck.applies("openlauncher/agent/Labeller.class", true));
   }
 
   static void testBackupComparesByMeaning() {

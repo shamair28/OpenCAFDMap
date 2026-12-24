@@ -1,6 +1,5 @@
 package openlauncher.agent;
 
-import com.bmw.esys.domain.jaxb.caf1.Caf1;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,7 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.GZIPOutputStream;
-import javax.xml.namespace.QName;
 import org.w3c.dom.Document;
 
 /**
@@ -41,10 +39,8 @@ final class OnDemand {
     return new File(runtimeDir, "cafd_" + id.cafd + "_" + id.version + ".xml.gz");
   }
 
-  private static final Jaxb<Caf1> CAF = new Jaxb<>(Caf1.class, new QName("http://bmw.com/2005/psdz.data.caf", "caf"));
-
   /** Builds the definition of a CAFD that was just opened and has no names yet. */
-  void cafd(Labeller.Id id, Caf1 caf) {
+  void cafd(Labeller.Id id, Caf caf) {
     String tag = id.tag();
     if (state.putIfAbsent(tag, "pending") != null) return;
     File out = cafFile(id), source = null;
@@ -55,7 +51,7 @@ final class OnDemand {
         try {
           Psdz.writeFile(out, o -> {
             GZIPOutputStream z = new GZIPOutputStream(o, 32768);
-            CAF.write(caf, z, false);
+            caf.write(z);
             z.finish();
           });
           source = null;

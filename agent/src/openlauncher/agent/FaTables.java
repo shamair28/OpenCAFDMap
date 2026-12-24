@@ -143,6 +143,18 @@ final class FaTables {
     String series = "", typeKey = "", timeCriteria = "";
     TreeSet<String> sa = new TreeSet<>(), ho = new TreeSet<>(), e = new TreeSet<>();
 
+    /** from what E-Sys's vehicle order holds; anything may be null, the lists come without types from E-Sys 3.x */
+    static Order of(String series, String typeKey, String timeCriteria, List<?> sa, List<?> ho, List<?> e) {
+      Order o = new Order();
+      if (series != null) o.series = series;
+      if (typeKey != null) o.typeKey = typeKey;
+      if (timeCriteria != null) o.timeCriteria = timeCriteria;
+      if (sa != null) for (Object c : sa) o.sa.add(String.valueOf(c).trim());
+      if (ho != null) for (Object c : ho) o.ho.add(String.valueOf(c).trim());
+      if (e != null) for (Object c : e) o.e.add(String.valueOf(c).trim());
+      return o;
+    }
+
     Order copy() {
       Order o = new Order();
       o.series = series; o.typeKey = typeKey; o.timeCriteria = timeCriteria;
