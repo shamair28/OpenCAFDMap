@@ -10,20 +10,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::thread;
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use egui::{
     Align, Color32, CornerRadius, Frame, Key, Layout, Margin, RichText, ScrollArea, Sense, Stroke,
-    TextEdit, Vec2,
+    Vec2,
 };
 use egui_extras::{Column, TableBuilder};
-use ocm_core::bimmercode::{
-    self, Backup, BackupSummary, BcPaths, DiffEntry, FuncRow, ValRow,
-};
+use ocm_core::bimmercode::{self, Backup, BackupSummary, BcPaths, DiffEntry, FuncRow, ValRow};
 use ocm_core::config::{self, Paths};
 use ocm_core::defdb::pipeline;
 
 use crate::i18n::Translator;
 use crate::theme;
+use crate::window;
 
 const STAGED_ROW_BG: Color32 = Color32::from_rgb(0x36, 0x26, 0x16);
 const SELECTED_VAL_BG: Color32 = Color32::from_rgb(0x28, 0x28, 0x32);
@@ -34,7 +33,9 @@ pub fn run_backup_editor() -> Result<()> {
     let root = config::default_root();
     let paths = Paths::load(&root)?;
     let tr = Translator::new(&paths.cfg.ui_language);
-    let title = tr.tr("BimmerCode Backup Editor - Open CAFD Map").into_owned();
+    let title = tr
+        .tr("BimmerCode Backup Editor - Open CAFD Map")
+        .into_owned();
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1500.0, 850.0])
@@ -43,24 +44,14 @@ pub fn run_backup_editor() -> Result<()> {
         viewport = viewport.with_icon(Arc::new(icon));
     }
 
-    let options = eframe::NativeOptions {
-        viewport,
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        &title,
-        options,
-        Box::new(move |cc| {
-            cc.egui_ctx.options_mut(|opts| {
-                opts.fallback_theme = egui::Theme::Dark;
-            });
-            cc.egui_ctx.set_theme(egui::Theme::Dark);
-            theme::configure_egui(&cc.egui_ctx);
-            Ok(Box::new(BackupEditorApp::new(cc, paths)))
-        }),
-    )
-    .map_err(|e| anyhow!("failed to run BimmerCode Backup Editor: {e}"))
+    window::open(&title, viewport, move |cc, _| {
+        cc.egui_ctx.options_mut(|opts| {
+            opts.fallback_theme = egui::Theme::Dark;
+        });
+        cc.egui_ctx.set_theme(egui::Theme::Dark);
+        theme::configure_egui(&cc.egui_ctx);
+        BackupEditorApp::new(cc, paths)
+    })
 }
 
 // ------------------------------------------------------------------ state types
@@ -272,8 +263,8 @@ impl BackupEditorApp {
         let ctx_clone = ctx.clone();
 
         thread::spawn(move || {
-            let copied = bimmercode::import_from_source(&bc_paths, None)
-                .map_err(|e| format!("{e:#}"));
+            let copied =
+                bimmercode::import_from_source(&bc_paths, None).map_err(|e| format!("{e:#}"));
             let defs = if copied.is_ok() {
                 let _ = tx.send(BgEvent::Status(
                     "Preparing definitions for your backups ...".to_string(),
@@ -395,9 +386,7 @@ impl BackupEditorApp {
                                     }
                                     Err(derr) => {
                                         is_err = true;
-                                        body.push_str(&format!(
-                                            "\n\nDefinitions error:\n{derr}"
-                                        ));
+                                        body.push_str(&format!("\n\nDefinitions error:\n{derr}"));
                                     }
                                 }
                             }
@@ -750,15 +739,12 @@ impl BackupEditorApp {
             return;
         }
 
-        let hx = match bimmercode::extract(
-            &scratch,
-            entry.func.start,
-            entry.func.end,
-            &entry.func.mask,
-        ) {
-            Some(normalized) => normalized,
-            None => raw_hx.trim().to_ascii_uppercase(),
-        };
+        let hx =
+            match bimmercode::extract(&scratch, entry.func.start, entry.func.end, &entry.func.mask)
+            {
+                Some(normalized) => normalized,
+                None => raw_hx.trim().to_ascii_uppercase(),
+            };
 
         let cur = entry.cur_hex.as_deref();
         if cur == Some(hx.as_str()) {
@@ -809,7 +795,13 @@ impl BackupEditorApp {
             String::new()
         };
 
-        self.staged.insert(pk, StagedEntry { hex: hx.clone(), label });
+        self.staged.insert(
+            pk,
+            StagedEntry {
+                hex: hx.clone(),
+                label,
+            },
+        );
         self.custom_hex_input = hx.clone();
         if self.staged_only {
             self.filter_dirty = true;
@@ -895,10 +887,12 @@ impl BackupEditorApp {
             }
             if self.selected_pk == Some(pk) {
                 if let Some(&idx) = self.pk_to_index.get(&pk) {
-                    self.custom_hex_input =
-                        self.params[idx].cur_hex.clone().unwrap_or_default();
+                    self.custom_hex_input = self.params[idx].cur_hex.clone().unwrap_or_default();
                     let name = self.params[idx].func.name.clone();
-                    self.say(FeedbackKind::Info, format!("Reset staged change for {name}."));
+                    self.say(
+                        FeedbackKind::Info,
+                        format!("Reset staged change for {name}."),
+                    );
                 }
             }
         }
@@ -912,8 +906,7 @@ impl BackupEditorApp {
             }
             if let Some(pk) = self.selected_pk {
                 if let Some(&idx) = self.pk_to_index.get(&pk) {
-                    self.custom_hex_input =
-                        self.params[idx].cur_hex.clone().unwrap_or_default();
+                    self.custom_hex_input = self.params[idx].cur_hex.clone().unwrap_or_default();
                 }
             }
             self.say(FeedbackKind::Info, "Cleared all staged changes.");
@@ -966,16 +959,8 @@ impl BackupEditorApp {
 
         match bimmercode::diff_backups(&con, &a, &b) {
             Ok(entries) => {
-                let name_a = a
-                    .path()
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("?");
-                let name_b = b
-                    .path()
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("?");
+                let name_a = a.path().file_name().and_then(|n| n.to_str()).unwrap_or("?");
+                let name_b = b.path().file_name().and_then(|n| n.to_str()).unwrap_or("?");
                 self.modal = Some(ActiveModal::Diff {
                     header_a: format!("{name_a} ({})", a.when()),
                     header_b: format!("{name_b} ({})", b.when()),
@@ -1191,11 +1176,7 @@ impl BackupEditorApp {
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if self.selected_backups.len() == 2 {
-                            ui.label(
-                                RichText::new("2 selected")
-                                    .color(theme::OK)
-                                    .size(12.0),
-                            );
+                            ui.label(RichText::new("2 selected").color(theme::OK).size(12.0));
                         } else {
                             ui.label(
                                 RichText::new(format!("{}", self.backups.len()))
@@ -1236,7 +1217,9 @@ impl BackupEditorApp {
                     .header(22.0, |mut header| {
                         for title in [&h_src, &h_diag, &h_ecu, &h_cafd, &h_date] {
                             header.col(|ui| {
-                                ui.label(RichText::new(title).strong().color(theme::MUTED).size(12.0));
+                                ui.label(
+                                    RichText::new(title).strong().color(theme::MUTED).size(12.0),
+                                );
                             });
                         }
                     })
@@ -1490,9 +1473,7 @@ impl BackupEditorApp {
                             .show(ui, |ui| {
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(&st.hex)
-                                            .monospace()
-                                            .color(theme::WARN),
+                                        RichText::new(&st.hex).monospace().color(theme::WARN),
                                     )
                                     .wrap_mode(egui::TextWrapMode::Wrap),
                                 );
@@ -1619,10 +1600,10 @@ impl BackupEditorApp {
                                 .body(|body| {
                                     body.rows(21.0, vals.len(), |mut row| {
                                         let v = &vals[row.index()];
-                                        let is_cur = entry.cur_hex.as_deref() == Some(v.hex.as_str());
-                                        let is_st = staged_entry
-                                            .as_ref()
-                                            .is_some_and(|s| s.hex == v.hex);
+                                        let is_cur =
+                                            entry.cur_hex.as_deref() == Some(v.hex.as_str());
+                                        let is_st =
+                                            staged_entry.as_ref().is_some_and(|s| s.hex == v.hex);
 
                                         if is_st {
                                             row.set_selected(true);
@@ -1745,20 +1726,16 @@ impl BackupEditorApp {
             );
             let mut enter_pressed = false;
             ui.add_enabled_ui(!entry.is_protected, |ui| {
-                let resp = ui.add(
-                    TextEdit::singleline(&mut self.custom_hex_input)
-                        .font(egui::TextStyle::Monospace)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("01 or 01, 00, 0B, 5A"),
-                );
+                let width = ui.available_width();
+                let mono = egui::TextStyle::Monospace;
+                let hint = "01 or 01, 00, 0B, 5A";
+                let resp = theme::text_field_in(ui, &mut self.custom_hex_input, width, hint, mono);
                 if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     enter_pressed = true;
                 }
                 ui.checkbox(
                     &mut self.allow_custom_outside_list,
-                    self.tr
-                        .tr("allow values outside the CAFD's list")
-                        .as_ref(),
+                    self.tr.tr("allow values outside the CAFD's list").as_ref(),
                 );
             });
 
@@ -1812,7 +1789,7 @@ impl BackupEditorApp {
 
             let staged_count = self.staged.len();
             let mut do_clear_staged = false;
-            ui.horizontal(|ui| {
+            theme::row(ui, theme::CONTROL_H, false, |ui| {
                 ui.label(
                     RichText::new(format!("{staged_count} staged change(s)"))
                         .strong()
@@ -1931,23 +1908,21 @@ impl BackupEditorApp {
                 .color(theme::MUTED)
                 .size(12.0),
             );
-            ui.add(
-                TextEdit::singleline(&mut self.note)
-                    .desired_width(f32::INFINITY)
-                    .hint_text("Optional note..."),
-            );
+            let width = ui.available_width();
+            theme::text_field(ui, &mut self.note, width, "Optional note...");
 
             ui.add_space(8.0);
             let can_write =
                 self.loaded_backup.is_some() && !self.staged.is_empty() && !self.busy;
-            if ui
-                .add_enabled(
-                    can_write,
-                    theme::accent_button(&self.tr.tr("Write new backup"))
-                        .min_size(Vec2::new(ui.available_width(), 36.0)),
-                )
-                .clicked()
-            {
+            let write = ui
+                .add_enabled_ui(can_write, |ui| {
+                    ui.add_sized(
+                        [ui.available_width(), 36.0],
+                        theme::accent_button(&self.tr.tr("Write new backup")),
+                    )
+                })
+                .inner;
+            if write.clicked() {
                 self.modal = Some(ActiveModal::ConfirmWrite);
             }
 
@@ -1972,14 +1947,15 @@ impl BackupEditorApp {
             .frame(Frame::new().fill(theme::BG).inner_margin(Margin::same(8)))
             .show(ctx, |ui| {
                 // Filter bar
-                ui.horizontal_wrapped(|ui| {
+                theme::row(ui, theme::CONTROL_H, true, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
 
                     ui.label(RichText::new(self.tr.tr("Search").as_ref()).color(theme::MUTED));
-                    let search_resp = ui.add(
-                        TextEdit::singleline(&mut self.search_query)
-                            .desired_width(210.0)
-                            .hint_text("name, group, hex, label..."),
+                    let search_resp = theme::text_field(
+                        ui,
+                        &mut self.search_query,
+                        218.0,
+                        "name, group, hex, label...",
                     );
                     if search_resp.changed() {
                         self.filter_dirty = true;
@@ -1995,29 +1971,32 @@ impl BackupEditorApp {
                     } else {
                         self.selected_group.clone()
                     };
-                    egui::ComboBox::from_id_salt("group_filter_combo")
-                        .width(200.0)
-                        .selected_text(current_group_label)
-                        .show_ui(ui, |ui| {
-                            if ui
-                                .selectable_value(
-                                    &mut self.selected_group,
-                                    String::new(),
-                                    "All groups",
-                                )
-                                .changed()
-                            {
-                                self.filter_dirty = true;
-                            }
-                            for g in &self.groups {
+                    theme::combo_slot(ui, 200.0, |ui| {
+                        egui::ComboBox::from_id_salt("group_filter_combo")
+                            .width(200.0)
+                            .truncate()
+                            .selected_text(current_group_label)
+                            .show_ui(ui, |ui| {
                                 if ui
-                                    .selectable_value(&mut self.selected_group, g.clone(), g)
+                                    .selectable_value(
+                                        &mut self.selected_group,
+                                        String::new(),
+                                        "All groups",
+                                    )
                                     .changed()
                                 {
                                     self.filter_dirty = true;
                                 }
-                            }
-                        });
+                                for g in &self.groups {
+                                    if ui
+                                        .selectable_value(&mut self.selected_group, g.clone(), g)
+                                        .changed()
+                                    {
+                                        self.filter_dirty = true;
+                                    }
+                                }
+                            });
+                    });
 
                     if ui
                         .checkbox(&mut self.named_only, self.tr.tr("named only").as_ref())
@@ -2051,11 +2030,9 @@ impl BackupEditorApp {
                 if self.loaded_backup.is_none() {
                     ui.centered_and_justified(|ui| {
                         ui.label(
-                            RichText::new(
-                                self.tr.tr("Select a backup on the left.").as_ref(),
-                            )
-                            .color(theme::MUTED)
-                            .size(15.0),
+                            RichText::new(self.tr.tr("Select a backup on the left.").as_ref())
+                                .color(theme::MUTED)
+                                .size(15.0),
                         );
                     });
                     return;
@@ -2090,7 +2067,12 @@ impl BackupEditorApp {
                 builder
                     .header(24.0, |mut header| {
                         header.col(|ui| {
-                            ui.label(RichText::new(&h_grp).strong().color(theme::MUTED).size(12.0));
+                            ui.label(
+                                RichText::new(&h_grp)
+                                    .strong()
+                                    .color(theme::MUTED)
+                                    .size(12.0),
+                            );
                         });
                         header.col(|ui| {
                             ui.label(
@@ -2109,10 +2091,20 @@ impl BackupEditorApp {
                             );
                         });
                         header.col(|ui| {
-                            ui.label(RichText::new(&h_hex).strong().color(theme::MUTED).size(12.0));
+                            ui.label(
+                                RichText::new(&h_hex)
+                                    .strong()
+                                    .color(theme::MUTED)
+                                    .size(12.0),
+                            );
                         });
                         header.col(|ui| {
-                            ui.label(RichText::new(&h_val).strong().color(theme::MUTED).size(12.0));
+                            ui.label(
+                                RichText::new(&h_val)
+                                    .strong()
+                                    .color(theme::MUTED)
+                                    .size(12.0),
+                            );
                         });
                     })
                     .body(|body| {
@@ -2170,9 +2162,7 @@ impl BackupEditorApp {
                                 paint_staged(ui);
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(&entry.func.name)
-                                            .color(text_col)
-                                            .size(12.5),
+                                        RichText::new(&entry.func.name).color(text_col).size(12.5),
                                     )
                                     .truncate()
                                     .selectable(false),
@@ -2203,9 +2193,7 @@ impl BackupEditorApp {
                                         short_hex(entry.cur_hex.as_deref().unwrap_or("?"), 36),
                                         short_hex(&st.hex, 36)
                                     ),
-                                    None => {
-                                        short_hex(entry.cur_hex.as_deref().unwrap_or("?"), 96)
-                                    }
+                                    None => short_hex(entry.cur_hex.as_deref().unwrap_or("?"), 96),
                                 };
                                 ui.add(
                                     egui::Label::new(
@@ -2281,10 +2269,8 @@ impl BackupEditorApp {
                     .show(ctx, |ui| {
                         ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                             ui.add(
-                                egui::Label::new(
-                                    RichText::new(&body).monospace().size(12.5),
-                                )
-                                .wrap(),
+                                egui::Label::new(RichText::new(&body).monospace().size(12.5))
+                                    .wrap(),
                             );
                         });
                         ui.add_space(10.0);
@@ -2307,10 +2293,8 @@ impl BackupEditorApp {
                     .show(ctx, |ui| {
                         ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                             ui.add(
-                                egui::Label::new(
-                                    RichText::new(&body).color(theme::BAD).size(13.0),
-                                )
-                                .wrap(),
+                                egui::Label::new(RichText::new(&body).color(theme::BAD).size(13.0))
+                                    .wrap(),
                             );
                         });
                         ui.add_space(10.0);
@@ -2678,6 +2662,10 @@ mod tests {
         assert!(is_placeholder_name("3000_0_0_1", "", "3000"));
         assert!(is_placeholder_name("3000_B0_FF", "HMI_SPEECH", "3000"));
         assert!(is_placeholder_name("HMI_SPEECH_0_1", "HMI_SPEECH", "3000"));
-        assert!(!is_placeholder_name("VIDEO_IN_MOTION", "HMI_SPEECH", "3000"));
+        assert!(!is_placeholder_name(
+            "VIDEO_IN_MOTION",
+            "HMI_SPEECH",
+            "3000"
+        ));
     }
 }

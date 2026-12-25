@@ -35,6 +35,10 @@ use ocm_core::updater;
     about = "Open CAFD Map - native launcher, definition builder, and BimmerCode tools"
 )]
 pub struct Cli {
+    /// What to draw OpenLauncher's windows with
+    #[arg(long, value_enum)]
+    pub graphics: Option<crate::window::Graphics>,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }

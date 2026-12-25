@@ -80,7 +80,7 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 
 ## Requirements
 - Windows with **E-Sys** and its **psdzdata** (the psdzdata folder E-Sys is set up with)
-- Nothing else: OpenLauncher v4 is one program, `OpenLauncher.exe`. It doesn't need Python (v3 does).
+- Nothing else: OpenLauncher v4 is one program, `OpenLauncher.exe`. It doesn't need Python (v3 does), and also opens in virtual machines and on PCs without OpenGL 2.0 (Windows 10 or 11). If its window looks wrong on your PC, start it with `OpenLauncher.exe --graphics software`.
 
 ## Install
 **v4 is a preview.** For the stable version, use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest).
@@ -246,6 +246,7 @@ OpenLauncher.exe runtime-defs --all               rebuild the definitions E-Sys 
 OpenLauncher.exe defdb search 5AC --cafd 000043AF query the definition DB
 OpenLauncher.exe bc-tool show latest:BDC_BODY3 --group 3221
 OpenLauncher.exe check-names --db                 which names match your DB
+OpenLauncher.exe --graphics software              draw the window without the graphics card
 OpenLauncher.exe --help                           everything else
 ```
 

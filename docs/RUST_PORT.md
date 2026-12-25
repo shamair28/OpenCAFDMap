@@ -33,6 +33,15 @@ Copy-Item target\release\OpenLauncher.exe .\OpenLauncher.exe
 
 `OpenLauncher.exe` automatically detects the repository/install root from its own executable path (both when run directly from `<root>\OpenLauncher.exe` and when run from `target\release\OpenLauncher.exe`).
 
+## The windows
+Both windows open through `crates/openlauncher/src/window.rs`: OpenGL first, then Direct3D 12 with Windows' software
+renderer (WARP), then Direct3D 12 on the graphics card. Virtual machines without a graphics card (Hyper-V) only have OpenGL 1.1, which egui can't use.
+`--graphics opengl | software | direct3d` picks one. The card comes last because AMD's Direct3D 12 driver keeps a CPU core busy while the window stands still.
+WARP doesn't use the CPU then, but about 80 ms of it per frame: 20 frames per second on two cores.
+
+Sizes and spacing are in `theme.rs` (`card`, `row`, `text_field`, `combo_slot`, `scroll_page`): use these instead of egui's own, so the pages stay lined up.
+The `layout_tests` in `gui_launcher.rs` lay the real pages out without a window, at four sizes in English and Chinese, and compare the edges.
+
 ## The agent inside E-Sys
 
 `agent/` (Java) → `esys/openlauncher-agent.jar`. It replaced the Nashorn scripts on this branch; how it works, how to build and test it, and how to support

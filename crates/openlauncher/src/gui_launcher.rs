@@ -28,6 +28,7 @@ use ocm_core::updater;
 
 use crate::i18n::{Translator, UI_LANGUAGES};
 use crate::theme;
+use crate::window;
 
 const REPO_URL: &str = "https://github.com/shamair28/OpenCAFDMap";
 const ISSUES_URL: &str = "https://github.com/shamair28/OpenCAFDMap/issues";
@@ -129,7 +130,9 @@ enum BgMsg {
     },
     DefsUpdated(std::result::Result<String, String>),
     LauncherCheck(LauncherStatus),
-    LauncherUpdateFinished { updated: bool },
+    LauncherUpdateFinished {
+        updated: bool,
+    },
     EsysLaunchReady,
     RefreshStatus,
     ShowError(String, String),
@@ -146,10 +149,7 @@ enum ConfirmAction {
     FullBuild,
     UpdateDefsWithLocalChanges,
     ForceGitUpdate,
-    InstallRelease {
-        title: String,
-        tag: String,
-    },
+    InstallRelease { title: String, tag: String },
 }
 
 #[derive(Debug, Clone)]
@@ -220,7 +220,11 @@ impl SettingsForm {
 /// Launch the native OpenLauncher GUI window.
 pub fn run_launcher() -> Result<()> {
     // Before anything is read from the install: an update that was cut off may have left it incomplete
-    let recovered = match std::env::current_exe().ok().as_deref().and_then(Path::parent) {
+    let recovered = match std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(Path::parent)
+    {
         Some(dir) => self_update::recover(dir).unwrap_or_else(|e| Some(format!("ERROR: {e:#}"))),
         None => None,
     };
@@ -242,30 +246,20 @@ pub fn run_launcher() -> Result<()> {
         viewport = viewport.with_icon(Arc::new(icon));
     }
 
-    let options = eframe::NativeOptions {
-        viewport,
-        ..Default::default()
-    };
-
-    eframe::run_native(
-        &title,
-        options,
-        Box::new(move |cc| {
-            cc.egui_ctx.options_mut(|opts| {
-                opts.theme_preference = egui::ThemePreference::Dark;
-                opts.fallback_theme = egui::Theme::Dark;
-            });
-            cc.egui_ctx.set_theme(egui::Theme::Dark);
-            cc.egui_ctx
-                .send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
-            let mut app = LauncherApp::new(cc, root, cfg);
-            if let Some(line) = recovered {
-                app.write_log(line);
-            }
-            Ok(Box::new(app))
-        }),
-    )
-    .map_err(|e| anyhow::anyhow!("eframe error: {e}"))
+    window::open(&title, viewport, move |cc, graphics| {
+        cc.egui_ctx.options_mut(|opts| {
+            opts.theme_preference = egui::ThemePreference::Dark;
+            opts.fallback_theme = egui::Theme::Dark;
+        });
+        cc.egui_ctx.set_theme(egui::Theme::Dark);
+        cc.egui_ctx
+            .send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
+        let mut app = LauncherApp::new(cc, root, cfg);
+        for line in recovered.into_iter().chain(graphics) {
+            app.write_log(line);
+        }
+        app
+    })
 }
 
 struct LauncherApp {
@@ -354,8 +348,16 @@ impl LauncherApp {
     fn new(cc: &eframe::CreationContext<'_>, root: PathBuf, cfg: Config) -> Self {
         theme::configure_egui(&cc.egui_ctx);
         let logo_tex = theme::load_logo_texture(&cc.egui_ctx, &root);
-        let github_tex = load_small_icon(&cc.egui_ctx, &root.join("assets").join("github-16.png"), "icon_github");
-        let kofi_tex = load_small_icon(&cc.egui_ctx, &root.join("assets").join("kofi-16.png"), "icon_kofi");
+        let github_tex = load_small_icon(
+            &cc.egui_ctx,
+            &root.join("assets").join("github-16.png"),
+            "icon_github",
+        );
+        let kofi_tex = load_small_icon(
+            &cc.egui_ctx,
+            &root.join("assets").join("kofi-16.png"),
+            "icon_kofi",
+        );
 
         let paths = Paths::new(&root, cfg.clone());
         let targets = TargetTables::load(&paths.data.join("fa"));
@@ -490,8 +492,8 @@ impl LauncherApp {
     fn refresh_status(&mut self) {
         self.paths = Paths::new(&self.root, self.cfg.clone());
         let esys_dir = Path::new(&self.cfg.esys_dir);
-        let esys_ok = !self.cfg.esys_dir.is_empty()
-            && esys_dir.join("lib").join("esysGui.jar").exists();
+        let esys_ok =
+            !self.cfg.esys_dir.is_empty() && esys_dir.join("lib").join("esysGui.jar").exists();
         let psdz_ok = !self.paths.psdzdata.as_os_str().is_empty()
             && self.paths.psdzdata.join("swe").join("cafd").is_dir();
         let n_defs = count_matching_files(&self.paths.generated, "CAFD_", ".xml");
@@ -585,7 +587,11 @@ impl LauncherApp {
             self.stat_db = StatCard::new(self.t("Ready"), detail, StatLevel::Ok);
         } else {
             let detail = if n_orig > 0 {
-                format!("{} ({})", self.t("Built when you open it"), self.t(&format!("{n_orig} backups")))
+                format!(
+                    "{} ({})",
+                    self.t("Built when you open it"),
+                    self.t(&format!("{n_orig} backups"))
+                )
             } else {
                 self.t("Built when you open it")
             };
@@ -787,7 +793,10 @@ impl LauncherApp {
                                     g.target,
                                     g.latest,
                                     if avail {
-                                        format!(" - {} new commit(s) (Updates > Update launcher)", g.behind)
+                                        format!(
+                                            " - {} new commit(s) (Updates > Update launcher)",
+                                            g.behind
+                                        )
                                     } else {
                                         String::new()
                                     }
@@ -1110,7 +1119,10 @@ impl LauncherApp {
         if !self.launcher_update_allowed("Force update") {
             return;
         }
-        let target = self.git_state.as_ref().map_or("<its branch>", |g| g.target.as_str());
+        let target = self
+            .git_state
+            .as_ref()
+            .map_or("<its branch>", |g| g.target.as_str());
         let body = format!(
             "This moves the git clone in\n{}\nto origin/{target}, even if you changed files or made commits. \
              Nothing is lost:\n\n\
@@ -1175,9 +1187,14 @@ impl LauncherApp {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            let res = updater::download_and_extract_release(&release.tag_name, &target_dir, &root, |line| {
-                send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
-            });
+            let res = updater::download_and_extract_release(
+                &release.tag_name,
+                &target_dir,
+                &root,
+                |line| {
+                    send_bg(&tx, &ctx, BgMsg::Log(line.to_string()));
+                },
+            );
             match res {
                 Ok(()) => send_bg(
                     &tx,
@@ -1189,7 +1206,11 @@ impl LauncherApp {
                     ))),
                 ),
                 Err(e) => {
-                    send_bg(&tx, &ctx, BgMsg::Log(format!("RELEASE DOWNLOAD FAILED: {e}")));
+                    send_bg(
+                        &tx,
+                        &ctx,
+                        BgMsg::Log(format!("RELEASE DOWNLOAD FAILED: {e}")),
+                    );
                     send_bg(&tx, &ctx, BgMsg::ReleaseDownloadDone(Err(e.to_string())));
                 }
             }
@@ -1219,7 +1240,10 @@ impl LauncherApp {
             body,
             confirm_label: self.t(title),
             cancel_label: "Cancel".to_string(),
-            action: ConfirmAction::InstallRelease { title: self.t(title), tag: tag.to_string() },
+            action: ConfirmAction::InstallRelease {
+                title: self.t(title),
+                tag: tag.to_string(),
+            },
         });
     }
 
@@ -1256,7 +1280,11 @@ impl LauncherApp {
                     let body = "The source code is up to date now, but this OpenLauncher.exe is still the old build. \
                                 Close OpenLauncher and run build.ps1 to build the new one.";
                     log(body);
-                    send_bg(&tx, &ctx, BgMsg::ShowInfo("Update launcher".to_string(), body.to_string()));
+                    send_bg(
+                        &tx,
+                        &ctx,
+                        BgMsg::ShowInfo("Update launcher".to_string(), body.to_string()),
+                    );
                     send_bg(&tx, &ctx, BgMsg::LauncherUpdateFinished { updated: true });
                 }
                 Ok(updater::GitUpdate::Updated { rebuild: false }) => {
@@ -1316,7 +1344,8 @@ impl LauncherApp {
             if self.cfg.esys_dir.is_empty() || !java_exe.exists() {
                 self.modal = Some(Modal::Error {
                     title: self.t("E-Sys"),
-                    body: self.t("Set the E-Sys folder first (it is used to decrypt your psdzdata)."),
+                    body: self
+                        .t("Set the E-Sys folder first (it is used to decrypt your psdzdata)."),
                 });
                 return;
             }
@@ -1722,9 +1751,7 @@ impl LauncherApp {
                         for (pg, label) in nav_items {
                             let active = self.page == pg;
                             let text = self.t(label);
-                            let btn = theme::nav_button(&text, active)
-                                .min_size(Vec2::new(ui.available_width(), 36.0));
-                            if ui.add(btn).clicked() {
+                            if nav_item(ui, &text, active).clicked() {
                                 self.page = pg;
                             }
                             ui.add_space(2.0);
@@ -1733,22 +1760,18 @@ impl LauncherApp {
             });
     }
 
-    fn sidebar_link(
-        &self,
-        ui: &mut egui::Ui,
-        icon: Option<TextureHandle>,
-        label: &str,
-    ) -> bool {
+    fn sidebar_link(&self, ui: &mut egui::Ui, icon: Option<TextureHandle>, label: &str) -> bool {
         let mut clicked = false;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if let Some(tex) = &icon {
-                let img_resp = ui.add(
-                    egui::Image::new((tex.id(), Vec2::new(14.0, 14.0))).sense(Sense::click()),
-                );
+                let img_resp = ui
+                    .add(egui::Image::new((tex.id(), Vec2::new(14.0, 14.0))).sense(Sense::click()));
                 if img_resp.clicked() {
                     clicked = true;
                 }
+            } else {
+                ui.add_space(20.0); // where the others have their icon
             }
             let resp = ui.add(
                 egui::Label::new(RichText::new(label).color(theme::MUTED).size(12.0))
@@ -1794,7 +1817,8 @@ impl LauncherApp {
         let (bar_rect, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 3.0), Sense::hover());
         if self.busy || self.esys_launching {
-            ui.painter().rect_filled(bar_rect, CornerRadius::same(1), theme::CARD);
+            ui.painter()
+                .rect_filled(bar_rect, CornerRadius::same(1), theme::CARD);
             let t = ui.input(|i| i.time) as f32;
             let cycle = (t * 0.85).fract();
             let seg_w = bar_rect.width() * 0.28;
@@ -1815,288 +1839,261 @@ impl LauncherApp {
     }
 
     fn ui_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                self.ui_home_hero(ui, ctx);
-                ui.add_space(14.0);
-                self.ui_home_status_cards(ui);
-                ui.add_space(14.0);
-                self.ui_home_defs_and_updates(ui, ctx);
-                ui.add_space(14.0);
-                self.ui_home_folders_bar(ui);
-                ui.add_space(12.0);
-            });
+        theme::scroll_page(ui, |ui, width| {
+            self.ui_home_hero(ui, ctx, width);
+            theme::card_gap(ui);
+            self.ui_home_status_cards(ui, width);
+            theme::card_gap(ui);
+            self.ui_home_defs_and_updates(ui, ctx, width);
+            theme::card_gap(ui);
+            self.ui_home_folders_bar(ui, width);
+            ui.add_space(12.0);
+        });
     }
 
-    fn ui_home_hero(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let card_w = ui.available_width();
-        let inner_w = (card_w - 44.0).max(200.0);
-        theme::card_frame()
-            .inner_margin(Margin::symmetric(22, 18))
-            .show(ui, |ui| {
-                ui.set_width(inner_w);
-                ui.set_max_width(inner_w);
-                ui.horizontal_top(|ui| {
-                    let right_w = if self.esys_info.is_empty() {
-                        0.0
-                    } else {
-                        170.0_f32.min(inner_w * 0.34)
-                    };
-                    let left_w = (inner_w - right_w - if right_w > 0.0 { 12.0 } else { 0.0 }).max(140.0);
+    fn ui_home_hero(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
+        theme::card(ui, width, 18, |ui, inner_w| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let right_w = if self.esys_info.is_empty() {
+                    0.0
+                } else {
+                    170.0_f32.min(inner_w * 0.34)
+                };
+                let left_w =
+                    (inner_w - right_w - if right_w > 0.0 { 12.0 } else { 0.0 }).max(140.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(left_w, 0.0),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.set_width(left_w);
+                        ui.label(
+                            RichText::new(self.t("Launch"))
+                                .color(theme::TEXT)
+                                .strong()
+                                .size(15.5),
+                        );
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&self.launch_sub)
+                                    .color(theme::MUTED)
+                                    .size(13.0),
+                            )
+                            .wrap(),
+                        );
+                    },
+                );
+                if right_w > 0.0 {
+                    ui.add_space(12.0);
                     ui.allocate_ui_with_layout(
-                        Vec2::new(left_w, 0.0),
-                        Layout::top_down(Align::Min),
+                        Vec2::new(right_w, 0.0),
+                        Layout::top_down(Align::Max),
                         |ui| {
-                            ui.set_max_width(left_w);
-                            ui.label(
-                                RichText::new(self.t("Launch"))
-                                    .color(theme::TEXT)
-                                    .strong()
-                                    .size(15.5),
-                            );
+                            ui.set_width(right_w);
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(&self.launch_sub)
+                                    RichText::new(&self.esys_info)
                                         .color(theme::MUTED)
-                                        .size(13.0),
+                                        .size(12.5),
                                 )
                                 .wrap(),
                             );
                         },
                     );
-                    if right_w > 0.0 {
-                        ui.add_space(12.0);
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(right_w, 0.0),
-                            Layout::top_down(Align::Max),
-                            |ui| {
-                                ui.set_max_width(right_w);
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&self.esys_info)
-                                            .color(theme::MUTED)
-                                            .size(12.5),
-                                    )
-                                    .wrap(),
-                                );
-                            },
-                        );
-                    }
-                });
-
-                ui.add_space(12.0);
-
-                // Action buttons row (wraps cleanly on narrow windows)
-                ui.horizontal_wrapped(|ui| {
-                    let start_lbl = if self.cfg.launch_clean {
-                        self.t("▶  Start E-Sys (clean boot)")
-                    } else {
-                        self.t("▶  Start E-Sys")
-                    };
-                    let can_start = !self.busy && !self.esys_launching;
-                    let start_resp = ui.add_enabled(
-                        can_start,
-                        theme::hero_button(&start_lbl).min_size(Vec2::new(200.0, 44.0)),
-                    );
-                    if start_resp.clicked() {
-                        self.request_start_esys(ctx);
-                    }
-
-                    ui.add_space(4.0);
-                    let bc_lbl = self.t("BimmerCode Backup Editor");
-                    if ui
-                        .add(theme::secondary_button(&bc_lbl).min_size(Vec2::new(200.0, 44.0)))
-                        .clicked()
-                    {
-                        self.start_backup_editor();
-                    }
-                });
-
-                ui.add_space(12.0);
-
-                // Launch options toggle + live summary
-                ui.horizontal_wrapped(|ui| {
-                    let opts_lbl = if self.launch_opts_open {
-                        self.t("⚙  Launch options  ▾").replace('▾', "▴")
-                    } else {
-                        self.t("⚙  Launch options  ▾")
-                    };
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(opts_lbl).color(theme::TEXT).size(12.5))
-                                .fill(theme::CARD2)
-                                .stroke(Stroke::new(1.0_f32, theme::BORDER))
-                                .corner_radius(CornerRadius::same(4)),
-                        )
-                        .clicked()
-                    {
-                        self.launch_opts_open = !self.launch_opts_open;
-                    }
-
-                    ui.add_space(6.0);
-                    if self.cfg.launch_clean {
-                        ui.label(
-                            RichText::new(
-                                self.t("Clean boot: E-Sys.bat as it is, no OpenLauncher features"),
-                            )
-                            .color(theme::WARN)
-                            .size(12.5),
-                        );
-                    } else {
-                        let off = esys::options_off(&self.cfg);
-                        if !off.is_empty() {
-                            let joined = off
-                                .iter()
-                                .map(|s| self.t(s))
-                                .collect::<Vec<_>>()
-                                .join(", ");
-                            let summary = format!("{}{}", self.t("Off: "), joined);
-                            ui.label(RichText::new(summary).color(theme::WARN).size(12.5));
-                        } else {
-                            ui.label(
-                                RichText::new(self.t("All features on"))
-                                    .color(theme::MUTED)
-                                    .size(12.5),
-                            );
-                        }
-                    }
-                });
-
-                // Inline launch options panel when expanded
-                if self.launch_opts_open {
-                    ui.add_space(8.0);
-                    Frame::new()
-                        .fill(theme::CARD2)
-                        .stroke(Stroke::new(1.0_f32, theme::BORDER))
-                        .inner_margin(Margin::same(12))
-                        .corner_radius(CornerRadius::same(4))
-                        .show(ui, |ui| {
-                            let clean = self.cfg.launch_clean;
-                            let labels_on = self.cfg.launch_labels;
-                            let tr = self.tr;
-
-                            let mut changed: Option<(&'static str, bool)> = None;
-
-                            for &(key, label, help) in esys::LAUNCH_OPTIONS {
-                                let disabled = clean || (key == "launch_on_demand" && !labels_on);
-                                let lbl = tr.tr(label);
-                                let hlp = tr.tr(help);
-                                let val_ref = match key {
-                                    "launch_labels" => &mut self.cfg.launch_labels,
-                                    "launch_on_demand" => &mut self.cfg.launch_on_demand,
-                                    "launch_tools" => &mut self.cfg.launch_tools,
-                                    "launch_backup" => &mut self.cfg.launch_backup,
-                                    _ => continue,
-                                };
-                                ui.add_enabled_ui(!disabled, |ui| {
-                                    ui.horizontal_wrapped(|ui| {
-                                        if ui
-                                            .checkbox(val_ref, RichText::new(lbl.as_ref()).strong())
-                                            .changed()
-                                        {
-                                            changed = Some((label, *val_ref));
-                                        }
-                                        ui.label(
-                                            RichText::new(format!("–  {hlp}"))
-                                                .color(theme::MUTED)
-                                                .size(12.0),
-                                        );
-                                    });
-                                });
-                            }
-
-                            ui.separator();
-
-                            let clean_lbl = self.t("Clean boot");
-                            ui.horizontal_wrapped(|ui| {
-                                if ui
-                                    .checkbox(
-                                        &mut self.cfg.launch_clean,
-                                        RichText::new(format!("{clean_lbl} (troubleshooting)")).strong(),
-                                    )
-                                    .changed()
-                                {
-                                    changed = Some(("Clean boot", self.cfg.launch_clean));
-                                }
-                                ui.label(
-                                    RichText::new(
-                                        "–  start your E-Sys.bat as it is, no OpenLauncher features",
-                                    )
-                                    .color(theme::MUTED)
-                                    .size(12.0),
-                                );
-                            });
-
-                            ui.add_space(6.0);
-                            let all_on_lbl = self.t("Turn all features on");
-                            if ui.add(theme::secondary_button(&all_on_lbl)).clicked() {
-                                self.all_launch_options_on();
-                            }
-
-                            if let Some((label, on)) = changed {
-                                self.save_launch_option(label, on);
-                            }
-                        });
                 }
             });
+
+            ui.add_space(12.0);
+
+            // Action buttons row (wraps cleanly on narrow windows)
+            ui.horizontal_wrapped(|ui| {
+                let start_lbl = if self.cfg.launch_clean {
+                    self.t("▶  Start E-Sys (clean boot)")
+                } else {
+                    self.t("▶  Start E-Sys")
+                };
+                let can_start = !self.busy && !self.esys_launching;
+                let start_resp = ui.add_enabled(
+                    can_start,
+                    theme::hero_button(&start_lbl).min_size(Vec2::new(200.0, 44.0)),
+                );
+                if start_resp.clicked() {
+                    self.request_start_esys(ctx);
+                }
+
+                ui.add_space(4.0);
+                let bc_lbl = self.t("BimmerCode Backup Editor");
+                if ui
+                    .add(theme::secondary_button(&bc_lbl).min_size(Vec2::new(200.0, 44.0)))
+                    .clicked()
+                {
+                    self.start_backup_editor();
+                }
+            });
+
+            ui.add_space(12.0);
+
+            // Launch options toggle + live summary
+            ui.horizontal_wrapped(|ui| {
+                let opts_lbl = if self.launch_opts_open {
+                    self.t("⚙  Launch options  ▾").replace('▾', "▴")
+                } else {
+                    self.t("⚙  Launch options  ▾")
+                };
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(opts_lbl).color(theme::TEXT).size(12.5))
+                            .fill(theme::CARD2)
+                            .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                            .corner_radius(CornerRadius::same(4)),
+                    )
+                    .clicked()
+                {
+                    self.launch_opts_open = !self.launch_opts_open;
+                }
+
+                ui.add_space(6.0);
+                if self.cfg.launch_clean {
+                    ui.label(
+                        RichText::new(
+                            self.t("Clean boot: E-Sys.bat as it is, no OpenLauncher features"),
+                        )
+                        .color(theme::WARN)
+                        .size(12.5),
+                    );
+                } else {
+                    let off = esys::options_off(&self.cfg);
+                    if !off.is_empty() {
+                        let joined = off.iter().map(|s| self.t(s)).collect::<Vec<_>>().join(", ");
+                        let summary = format!("{}{}", self.t("Off: "), joined);
+                        ui.label(RichText::new(summary).color(theme::WARN).size(12.5));
+                    } else {
+                        ui.label(
+                            RichText::new(self.t("All features on"))
+                                .color(theme::MUTED)
+                                .size(12.5),
+                        );
+                    }
+                }
+            });
+
+            // Inline launch options panel when expanded
+            if self.launch_opts_open {
+                ui.add_space(8.0);
+                Frame::new()
+                    .fill(theme::CARD2)
+                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                    .inner_margin(Margin::same(12))
+                    .corner_radius(CornerRadius::same(4))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let clean = self.cfg.launch_clean;
+                        let labels_on = self.cfg.launch_labels;
+                        let tr = self.tr;
+
+                        let mut changed: Option<(&'static str, bool)> = None;
+
+                        for &(key, label, help) in esys::LAUNCH_OPTIONS {
+                            let disabled = clean || (key == "launch_on_demand" && !labels_on);
+                            let lbl = tr.tr(label);
+                            let hlp = tr.tr(help);
+                            let val_ref = match key {
+                                "launch_labels" => &mut self.cfg.launch_labels,
+                                "launch_on_demand" => &mut self.cfg.launch_on_demand,
+                                "launch_tools" => &mut self.cfg.launch_tools,
+                                "launch_backup" => &mut self.cfg.launch_backup,
+                                _ => continue,
+                            };
+                            ui.add_enabled_ui(!disabled, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui
+                                        .checkbox(val_ref, RichText::new(lbl.as_ref()).strong())
+                                        .changed()
+                                    {
+                                        changed = Some((label, *val_ref));
+                                    }
+                                    ui.label(
+                                        RichText::new(format!("–  {hlp}"))
+                                            .color(theme::MUTED)
+                                            .size(12.0),
+                                    );
+                                });
+                            });
+                        }
+
+                        ui.separator();
+
+                        let clean_lbl = self.t("Clean boot");
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .checkbox(
+                                    &mut self.cfg.launch_clean,
+                                    RichText::new(format!("{clean_lbl} (troubleshooting)"))
+                                        .strong(),
+                                )
+                                .changed()
+                            {
+                                changed = Some(("Clean boot", self.cfg.launch_clean));
+                            }
+                            ui.label(
+                                RichText::new(
+                                    "–  start your E-Sys.bat as it is, no OpenLauncher features",
+                                )
+                                .color(theme::MUTED)
+                                .size(12.0),
+                            );
+                        });
+
+                        ui.add_space(6.0);
+                        let all_on_lbl = self.t("Turn all features on");
+                        if ui.add(theme::secondary_button(&all_on_lbl)).clicked() {
+                            self.all_launch_options_on();
+                        }
+
+                        if let Some((label, on)) = changed {
+                            self.save_launch_option(label, on);
+                        }
+                    });
+            }
+        });
     }
 
-    fn ui_home_status_cards(&self, ui: &mut egui::Ui) {
+    fn ui_home_status_cards(&self, ui: &mut egui::Ui, avail_w: f32) {
         let titles = [
             (self.t("E-SYS"), &self.stat_esys),
             (self.t("PSDZDATA"), &self.stat_psdz),
             (self.t("E-SYS LABELS"), &self.stat_defs),
             (self.t("BACKUP EDITOR"), &self.stat_db),
         ];
-        let avail_w = ui.available_width();
-        let gap = 10.0_f32;
+        let gap = theme::CARD_GAP;
         let render_card = |ui: &mut egui::Ui, card_w: f32, title: &str, card: &StatCard| {
-            let inner_w = (card_w - 32.0).max(80.0);
-            ui.allocate_ui_with_layout(
-                Vec2::new(card_w, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.set_width(card_w);
-                    ui.set_max_width(card_w);
-                    theme::card_frame()
-                        .inner_margin(Margin::symmetric(16, 12))
-                        .show(ui, |ui| {
-                            ui.set_width(inner_w);
-                            ui.set_max_width(inner_w);
-                            ui.set_min_height(68.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(title).color(theme::MUTED).size(11.5),
-                                )
-                                .truncate(),
-                            );
-                            ui.add_space(2.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&card.value)
-                                        .color(theme::TEXT)
-                                        .strong()
-                                        .size(17.0),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text(&card.value);
-                            let col = card.level.unwrap_or(StatLevel::Muted).color();
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&card.detail).color(col).size(12.0),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text(&card.detail);
-                        });
-                },
-            );
+            theme::card(ui, card_w, 12, |ui, _| {
+                ui.set_min_height(68.0);
+                ui.add(
+                    egui::Label::new(RichText::new(title).color(theme::MUTED).size(11.5))
+                        .truncate(),
+                );
+                ui.add_space(2.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&card.value)
+                            .color(theme::TEXT)
+                            .strong()
+                            .size(17.0),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(&card.value);
+                let col = card.level.unwrap_or(StatLevel::Muted).color();
+                ui.add(
+                    egui::Label::new(RichText::new(&card.detail).color(col).size(12.0)).truncate(),
+                )
+                .on_hover_text(&card.detail);
+            });
         };
 
         if avail_w >= 620.0 {
-            let card_w = ((avail_w - 3.0 * gap) / 4.0).floor().max(120.0);
+            let card_w = (avail_w - 3.0 * gap) / 4.0;
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for (title, card) in &titles {
@@ -2104,33 +2101,34 @@ impl LauncherApp {
                 }
             });
         } else {
-            let card_w = ((avail_w - gap) / 2.0).floor().max(120.0);
-            for row in titles.chunks(2) {
+            let card_w = (avail_w - gap) / 2.0;
+            for (i, row) in titles.chunks(2).enumerate() {
+                if i > 0 {
+                    theme::card_gap(ui);
+                }
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = gap;
                     for (title, card) in row {
                         render_card(ui, card_w, title, card);
                     }
                 });
-                ui.add_space(gap);
             }
         }
     }
 
-    fn ui_home_defs_and_updates(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn ui_home_defs_and_updates(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, avail_w: f32) {
         let mut clicked_step: Option<&'static str> = None;
         let mut clicked_update_defs = false;
         let mut clicked_launcher = false;
         let mut clicked_force = false;
         let mut clicked_preview_toggle = false;
 
-        let avail_w = ui.available_width();
-        let gap = 14.0_f32;
+        let gap = theme::CARD_GAP;
         let two_cols = avail_w >= 650.0;
         let col_w = if two_cols {
-            ((avail_w - gap) / 2.0).floor().max(260.0)
+            (avail_w - gap) / 2.0
         } else {
-            avail_w.max(260.0)
+            avail_w
         };
 
         if two_cols && (col_w - self.last_defs_updates_col_w).abs() > 2.0 {
@@ -2149,78 +2147,44 @@ impl LauncherApp {
                            min_h: f32,
                            clicked_step: &mut Option<&'static str>|
          -> f32 {
-            let inner_w = (col_w - 32.0).max(160.0);
-            let mut content_h = 0.0_f32;
-            ui.allocate_ui_with_layout(
-                Vec2::new(col_w, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.set_width(col_w);
-                    ui.set_max_width(col_w);
-                    theme::card_frame().show(ui, |ui| {
-                        ui.set_width(inner_w);
-                        ui.set_max_width(inner_w);
-                        if min_h > 0.0 {
-                            ui.set_min_height(min_h);
-                        }
-                        let top_y = ui.cursor().top();
-                        ui.label(
-                            RichText::new(app.t("Definitions"))
-                                .color(theme::TEXT)
-                                .strong()
-                                .size(15.5),
-                        );
-                        ui.add_space(10.0);
+            theme::card(ui, col_w, 16, |ui, inner_w| {
+                if min_h > 0.0 {
+                    ui.set_min_height(min_h);
+                }
+                let top_y = ui.cursor().top();
+                ui.label(
+                    RichText::new(app.t("Definitions"))
+                        .color(theme::TEXT)
+                        .strong()
+                        .size(15.5),
+                );
+                ui.add_space(10.0);
 
-                        let btn_w = 168.0_f32.min((inner_w * 0.48).max(128.0));
-                        let tip_w = (inner_w - btn_w - 14.0).max(80.0);
-                        let rows = [
-                            (
-                                "Build definitions",
-                                "build",
-                                "Not needed: E-Sys and the BC Backup Editor build on demand",
-                            ),
-                            ("Apply names", "names", "After editing names"),
-                            ("Check contributions", "check", "Before you contribute"),
-                        ];
-                        for (btn_key, step, tip_key) in rows {
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 8.0;
-                                let lbl = app.t(btn_key);
-                                if ui
-                                    .add_enabled(
-                                        !app.busy,
-                                        theme::secondary_button(&lbl)
-                                            .min_size(Vec2::new(btn_w, 32.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    *clicked_step = Some(step);
-                                }
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(tip_w, 0.0),
-                                    Layout::top_down(Align::Min),
-                                    |ui| {
-                                        ui.set_max_width(tip_w);
-                                        ui.add_space(4.0);
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(app.t(tip_key))
-                                                    .color(theme::MUTED)
-                                                    .size(12.0),
-                                            )
-                                            .wrap(),
-                                        );
-                                    },
-                                );
-                            });
-                            ui.add_space(6.0);
-                        }
-                        content_h = ui.cursor().top() - top_y;
-                    });
-                },
-            );
-            content_h
+                let btn_w = button_column(inner_w);
+                let rows = [
+                    (
+                        "Build definitions",
+                        "build",
+                        "Not needed: E-Sys and the BC Backup Editor build on demand",
+                    ),
+                    ("Apply names", "names", "After editing names"),
+                    ("Check contributions", "check", "Before you contribute"),
+                ];
+                for (btn_key, step, tip_key) in rows {
+                    let lbl = app.t(btn_key);
+                    if button_with_note(
+                        ui,
+                        btn_w,
+                        !app.busy,
+                        theme::secondary_button(&lbl),
+                        &app.t(tip_key),
+                    ) {
+                        *clicked_step = Some(step);
+                    }
+                    ui.add_space(6.0);
+                }
+                ui.cursor().top() - top_y
+            })
         };
 
         let render_updates = |app: &LauncherApp,
@@ -2232,195 +2196,113 @@ impl LauncherApp {
                               clicked_force: &mut bool,
                               clicked_preview_toggle: &mut bool|
          -> f32 {
-            let inner_w = (col_w - 32.0).max(160.0);
-            let mut content_h = 0.0_f32;
-            ui.allocate_ui_with_layout(
-                Vec2::new(col_w, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.set_width(col_w);
-                    ui.set_max_width(col_w);
-                    theme::card_frame().show(ui, |ui| {
-                        ui.set_width(inner_w);
-                        ui.set_max_width(inner_w);
-                        if min_h > 0.0 {
-                            ui.set_min_height(min_h);
+            theme::card(ui, col_w, 16, |ui, inner_w| {
+                if min_h > 0.0 {
+                    ui.set_min_height(min_h);
+                }
+                let top_y = ui.cursor().top();
+                ui.label(
+                    RichText::new(app.t("Updates"))
+                        .color(theme::TEXT)
+                        .strong()
+                        .size(15.5),
+                );
+                ui.add_space(8.0);
+
+                // Row 1: DEFINITIONS (NAMES)
+                ui.label(
+                    RichText::new(app.t("DEFINITIONS (NAMES)"))
+                        .color(theme::MUTED)
+                        .size(11.5),
+                );
+                ui.add_space(2.0);
+                let btn_w = button_column(inner_w);
+                let btn_key = match app.defs_state {
+                    UpdateState::Check => "Check for updates",
+                    UpdateState::Available => "Update now",
+                    UpdateState::Current => "Definitions up to date",
+                    UpdateState::Busy => "Working...",
+                };
+                let btn_lbl = app.t(btn_key);
+                let btn = if app.defs_state == UpdateState::Available {
+                    theme::accent_button(&btn_lbl)
+                } else {
+                    theme::secondary_button(&btn_lbl)
+                };
+                let ver_text = match &app.defs_available {
+                    Some(avail) if avail != &app.defs_installed => app.t(&format!(
+                        "Installed {}\nAvailable {avail}",
+                        app.defs_installed
+                    )),
+                    _ => app.t(&format!("Installed {}", app.defs_installed)),
+                };
+                let enabled = !app.busy && app.defs_state != UpdateState::Busy;
+                if button_with_note(ui, btn_w, enabled, btn, &ver_text) {
+                    *clicked_update_defs = true;
+                }
+
+                ui.add_space(10.0);
+
+                // Row 2: LAUNCHER
+                ui.label(
+                    RichText::new(app.t("LAUNCHER"))
+                        .color(theme::MUTED)
+                        .size(11.5),
+                );
+                ui.add_space(2.0);
+                let l_enabled = !app.busy
+                    && !matches!(
+                        app.launcher_state,
+                        LauncherState::Busy | LauncherState::Blocked
+                    );
+                ui.horizontal_wrapped(|ui| {
+                    let btn_key = match app.launcher_state {
+                        LauncherState::Check => "Check for launcher update",
+                        LauncherState::Available => "Update launcher",
+                        LauncherState::Current => "Launcher up to date",
+                        LauncherState::Busy => "Working...",
+                        LauncherState::Blocked => "Launcher updates off",
+                    };
+                    let btn_lbl = app.t(btn_key);
+                    let btn = if app.launcher_state == LauncherState::Available {
+                        theme::accent_button(&btn_lbl).min_size(Vec2::new(btn_w, theme::CONTROL_H))
+                    } else {
+                        theme::secondary_button(&btn_lbl)
+                            .min_size(Vec2::new(btn_w, theme::CONTROL_H))
+                    };
+                    if ui.add_enabled(l_enabled, btn).clicked() {
+                        *clicked_launcher = true;
+                    }
+                    if app.is_git_clone {
+                        let force_lbl = app.t("Force update");
+                        if ui
+                            .add_enabled(l_enabled, theme::secondary_button(&force_lbl))
+                            .clicked()
+                        {
+                            *clicked_force = true;
                         }
-                        let top_y = ui.cursor().top();
-                        ui.label(
-                            RichText::new(app.t("Updates"))
-                                .color(theme::TEXT)
-                                .strong()
-                                .size(15.5),
-                        );
-                        ui.add_space(8.0);
+                    }
+                });
 
-                        // Row 1: DEFINITIONS (NAMES)
-                        ui.label(
-                            RichText::new(app.t("DEFINITIONS (NAMES)"))
-                                .color(theme::MUTED)
-                                .size(11.5),
-                        );
-                        ui.add_space(2.0);
-                        let primary_btn_w = 178.0_f32.min((inner_w * 0.52).max(138.0));
-                        let ver_w = (inner_w - primary_btn_w - 14.0).max(80.0);
-                        ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            let btn_key = match app.defs_state {
-                                UpdateState::Check => "Check for updates",
-                                UpdateState::Available => "Update now",
-                                UpdateState::Current => "Definitions up to date",
-                                UpdateState::Busy => "Working...",
-                            };
-                            let btn_lbl = app.t(btn_key);
-                            let enabled = !app.busy && app.defs_state != UpdateState::Busy;
-                            let btn = if app.defs_state == UpdateState::Available {
-                                theme::accent_button(&btn_lbl)
-                                    .min_size(Vec2::new(primary_btn_w, 32.0))
-                            } else {
-                                theme::secondary_button(&btn_lbl)
-                                    .min_size(Vec2::new(primary_btn_w, 32.0))
-                            };
-                            if ui.add_enabled(enabled, btn).clicked() {
-                                *clicked_update_defs = true;
-                            }
-                            let ver_text = match &app.defs_available {
-                                Some(avail) if avail != &app.defs_installed => app.t(&format!(
-                                    "Installed {}\nAvailable {avail}",
-                                    app.defs_installed
-                                )),
-                                _ => app.t(&format!("Installed {}", app.defs_installed)),
-                            };
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(ver_w, 0.0),
-                                Layout::top_down(Align::Min),
-                                |ui| {
-                                    ui.set_max_width(ver_w);
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(ver_text)
-                                                .color(theme::MUTED)
-                                                .size(12.0),
-                                        )
-                                        .wrap(),
-                                    );
-                                },
-                            );
-                        });
+                ui.add_space(4.0);
+                let launcher_desc = app.format_launcher_label();
+                ui.add(
+                    egui::Label::new(RichText::new(launcher_desc).color(theme::MUTED).size(11.5))
+                        .wrap(),
+                );
 
-                        ui.add_space(10.0);
-
-                        // Row 2: LAUNCHER
-                        ui.label(
-                            RichText::new(app.t("LAUNCHER"))
-                                .color(theme::MUTED)
-                                .size(11.5),
-                        );
-                        ui.add_space(2.0);
-                        let l_enabled = !app.busy
-                            && !matches!(
-                                app.launcher_state,
-                                LauncherState::Busy | LauncherState::Blocked
-                            );
-                        ui.horizontal_wrapped(|ui| {
-                            let btn_key = match app.launcher_state {
-                                LauncherState::Check => "Check for launcher update",
-                                LauncherState::Available => "Update launcher",
-                                LauncherState::Current => "Launcher up to date",
-                                LauncherState::Busy => "Working...",
-                                LauncherState::Blocked => "Launcher updates off",
-                            };
-                            let btn_lbl = app.t(btn_key);
-                            let btn = if app.launcher_state == LauncherState::Available {
-                                theme::accent_button(&btn_lbl)
-                                    .min_size(Vec2::new(primary_btn_w, 32.0))
-                            } else {
-                                theme::secondary_button(&btn_lbl)
-                                    .min_size(Vec2::new(primary_btn_w, 32.0))
-                            };
-                            if ui.add_enabled(l_enabled, btn).clicked() {
-                                *clicked_launcher = true;
-                            }
-                            if app.is_git_clone {
-                                let force_lbl = app.t("Force update");
-                                if ui
-                                    .add_enabled(
-                                        l_enabled,
-                                        theme::secondary_button(&force_lbl)
-                                            .min_size(Vec2::new(0.0, 32.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    *clicked_force = true;
-                                }
-                            }
-                        });
-
-                        ui.add_space(4.0);
-                        let launcher_desc = app.format_launcher_label();
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(launcher_desc)
-                                    .color(theme::MUTED)
-                                    .size(11.5),
-                            )
-                            .wrap(),
-                        );
-
-                        ui.add_space(8.0);
-                        let updater_btn_lbl = "Open Updater...";
-                        let updater_note =
-                            "Every release with its notes, and updates for a git clone";
-                        let updater_btn_w = 136.0_f32;
-                        let note_w = inner_w - updater_btn_w - 14.0;
-                        if note_w >= 130.0 {
-                            ui.horizontal_top(|ui| {
-                                ui.spacing_mut().item_spacing.x = 8.0;
-                                if ui
-                                    .add(
-                                        theme::secondary_button(updater_btn_lbl)
-                                            .min_size(Vec2::new(updater_btn_w, 28.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    *clicked_preview_toggle = true;
-                                }
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(note_w, 0.0),
-                                    Layout::top_down(Align::Min),
-                                    |ui| {
-                                        ui.set_max_width(note_w);
-                                        ui.add_space(2.0);
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(updater_note)
-                                                    .color(theme::MUTED)
-                                                    .size(11.5),
-                                            )
-                                            .wrap(),
-                                        );
-                                    },
-                                );
-                            });
-                        } else {
-                            if ui.add(theme::secondary_button(updater_btn_lbl)).clicked() {
-                                *clicked_preview_toggle = true;
-                            }
-                            ui.add_space(4.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(updater_note)
-                                        .color(theme::MUTED)
-                                        .size(11.5),
-                                )
-                                .wrap(),
-                            );
-                        }
-                        content_h = ui.cursor().top() - top_y;
-                    });
-                },
-            );
-            content_h
+                ui.add_space(8.0);
+                if button_with_note(
+                    ui,
+                    btn_w,
+                    true,
+                    theme::secondary_button("Open Updater..."),
+                    "Every release with its notes, and updates for a git clone",
+                ) {
+                    *clicked_preview_toggle = true;
+                }
+                ui.cursor().top() - top_y
+            })
         };
 
         if two_cols {
@@ -2447,7 +2329,7 @@ impl LauncherApp {
             }
         } else {
             let _ = render_defs(self, ui, col_w, 0.0, &mut clicked_step);
-            ui.add_space(gap);
+            theme::card_gap(ui);
             let _ = render_updates(
                 self,
                 ui,
@@ -2520,102 +2402,86 @@ impl LauncherApp {
         text
     }
 
-    fn ui_home_folders_bar(&mut self, ui: &mut egui::Ui) {
+    fn ui_home_folders_bar(&mut self, ui: &mut egui::Ui, width: f32) {
         let mut open_target: Option<PathBuf> = None;
         let mut make_lnk = false;
         let mut goto_activity = false;
 
-        let card_w = ui.available_width();
-        let inner_w = (card_w - 32.0).max(200.0);
         let shown = if self.last_log_line == "Ready." {
             self.t("Ready.")
         } else {
             self.last_log_line.clone()
         };
 
-        theme::card_frame()
-            .inner_margin(Margin::symmetric(16, 10))
-            .show(ui, |ui| {
-                ui.set_width(inner_w);
-                ui.set_max_width(inner_w);
-                if inner_w >= 640.0 {
-                    ui.horizontal(|ui| {
-                        let start_x = ui.cursor().left();
-                        let ws_lbl = self.t("Workspace");
-                        if ui.add(theme::secondary_button(&ws_lbl)).clicked() {
-                            open_target = Some(self.paths.workspace.clone());
-                        }
-                        let names_lbl = self.t("Names");
-                        if ui.add(theme::secondary_button(&names_lbl)).clicked() {
-                            open_target = Some(self.paths.names.clone());
-                        }
-                        let logs_lbl = self.t("Logs");
-                        if ui.add(theme::secondary_button(&logs_lbl)).clicked() {
-                            open_target = Some(self.paths.logs.clone());
-                        }
-                        let lnk_lbl = self.t("Desktop shortcut");
-                        if ui.add(theme::secondary_button(&lnk_lbl)).clicked() {
-                            make_lnk = true;
-                        }
-                        let used = ui.cursor().left() - start_x;
-                        let rem = (inner_w - used - 10.0).max(80.0);
-                        ui.add_space(10.0);
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(rem, 26.0),
-                            Layout::right_to_left(Align::Center),
-                            |ui| {
-                                ui.set_max_width(rem);
-                                let resp = ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&shown).color(theme::MUTED).size(12.0),
-                                    )
-                                    .truncate()
-                                    .sense(Sense::click()),
-                                );
-                                if resp.hovered() {
-                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                }
-                                if resp.clicked() {
-                                    goto_activity = true;
-                                }
-                                resp.on_hover_text(&shown);
-                            },
+        theme::card(ui, width, 10, |ui, inner_w| {
+            if inner_w >= 640.0 {
+                ui.horizontal(|ui| {
+                    let ws_lbl = self.t("Workspace");
+                    if ui.add(theme::secondary_button(&ws_lbl)).clicked() {
+                        open_target = Some(self.paths.workspace.clone());
+                    }
+                    let names_lbl = self.t("Names");
+                    if ui.add(theme::secondary_button(&names_lbl)).clicked() {
+                        open_target = Some(self.paths.names.clone());
+                    }
+                    let logs_lbl = self.t("Logs");
+                    if ui.add(theme::secondary_button(&logs_lbl)).clicked() {
+                        open_target = Some(self.paths.logs.clone());
+                    }
+                    let lnk_lbl = self.t("Desktop shortcut");
+                    if ui.add(theme::secondary_button(&lnk_lbl)).clicked() {
+                        make_lnk = true;
+                    }
+                    ui.add_space(10.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let resp = ui.add(
+                            egui::Label::new(RichText::new(&shown).color(theme::MUTED).size(12.0))
+                                .truncate()
+                                .sense(Sense::click()),
                         );
+                        if resp.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        if resp.clicked() {
+                            goto_activity = true;
+                        }
+                        resp.on_hover_text(&shown);
                     });
-                } else {
-                    ui.horizontal_wrapped(|ui| {
-                        let ws_lbl = self.t("Workspace");
-                        if ui.add(theme::secondary_button(&ws_lbl)).clicked() {
-                            open_target = Some(self.paths.workspace.clone());
-                        }
-                        let names_lbl = self.t("Names");
-                        if ui.add(theme::secondary_button(&names_lbl)).clicked() {
-                            open_target = Some(self.paths.names.clone());
-                        }
-                        let logs_lbl = self.t("Logs");
-                        if ui.add(theme::secondary_button(&logs_lbl)).clicked() {
-                            open_target = Some(self.paths.logs.clone());
-                        }
-                        let lnk_lbl = self.t("Desktop shortcut");
-                        if ui.add(theme::secondary_button(&lnk_lbl)).clicked() {
-                            make_lnk = true;
-                        }
-                    });
-                    ui.add_space(4.0);
-                    let resp = ui.add(
-                        egui::Label::new(RichText::new(&shown).color(theme::MUTED).size(12.0))
-                            .truncate()
-                            .sense(Sense::click()),
-                    );
-                    if resp.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    let ws_lbl = self.t("Workspace");
+                    if ui.add(theme::secondary_button(&ws_lbl)).clicked() {
+                        open_target = Some(self.paths.workspace.clone());
                     }
-                    if resp.clicked() {
-                        goto_activity = true;
+                    let names_lbl = self.t("Names");
+                    if ui.add(theme::secondary_button(&names_lbl)).clicked() {
+                        open_target = Some(self.paths.names.clone());
                     }
-                    resp.on_hover_text(&shown);
+                    let logs_lbl = self.t("Logs");
+                    if ui.add(theme::secondary_button(&logs_lbl)).clicked() {
+                        open_target = Some(self.paths.logs.clone());
+                    }
+                    let lnk_lbl = self.t("Desktop shortcut");
+                    if ui.add(theme::secondary_button(&lnk_lbl)).clicked() {
+                        make_lnk = true;
+                    }
+                });
+                ui.add_space(4.0);
+                let resp = ui.add(
+                    egui::Label::new(RichText::new(&shown).color(theme::MUTED).size(12.0))
+                        .truncate()
+                        .sense(Sense::click()),
+                );
+                if resp.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
-            });
+                if resp.clicked() {
+                    goto_activity = true;
+                }
+                resp.on_hover_text(&shown);
+            }
+        });
 
         if let Some(p) = open_target {
             self.open_dir(&p);
@@ -2655,26 +2521,22 @@ impl LauncherApp {
         let bar_frame = Frame::new()
             .fill(theme::CARD)
             .stroke(Stroke::new(1.0_f32, theme::BORDER))
-            .inner_margin(Margin::symmetric(18, 10))
+            .inner_margin(Margin::symmetric(theme::CARD_PAD, 10))
             .corner_radius(CornerRadius::same(4));
         let mut do_save = false;
         egui::TopBottomPanel::bottom("settings_save_bar")
-            .frame(
-                Frame::new()
-                    .fill(theme::BG)
-                    .inner_margin(Margin {
-                        left: 0,
-                        right: 0,
-                        top: 10,
-                        bottom: 0,
-                    }),
-            )
+            .frame(Frame::new().fill(theme::BG).inner_margin(Margin {
+                left: 0,
+                right: 0,
+                top: 10,
+                bottom: 0,
+            }))
             .show_separator_line(false)
             .show_inside(ui, |ui| {
                 bar_frame.show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let dirty = self.settings_dirty();
-                    ui.horizontal(|ui| {
+                    theme::row(ui, 34.0, false, |ui| {
                         // Left: status indicator (green saved pill, amber unsaved badge, or muted hint)
                         let recently_saved = self
                             .settings_saved_at
@@ -2746,55 +2608,54 @@ impl LauncherApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.t(&raw_title)));
         }
 
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                self.ui_settings_paths_card(ui);
-                ui.add_space(14.0);
-                self.ui_settings_chassis_card(ui);
-                ui.add_space(14.0);
-                self.ui_settings_options_card(ui);
-                ui.add_space(14.0);
-            });
+        theme::scroll_page(ui, |ui, width| {
+            self.ui_settings_paths_card(ui, width);
+            theme::card_gap(ui);
+            self.ui_settings_chassis_card(ui, width);
+            theme::card_gap(ui);
+            self.ui_settings_options_card(ui, width);
+            theme::card_gap(ui);
+        });
     }
 
-    fn ui_settings_paths_card(&mut self, ui: &mut egui::Ui) {
-        theme::card_frame()
-            .inner_margin(Margin::symmetric(22, 18))
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(self.t("Paths"))
-                        .color(theme::TEXT)
-                        .strong()
-                        .size(15.5),
-                );
-                ui.add_space(10.0);
+    fn ui_settings_paths_card(&mut self, ui: &mut egui::Ui, width: f32) {
+        theme::card(ui, width, 18, |ui, inner_w| {
+            ui.label(
+                RichText::new(self.t("Paths"))
+                    .color(theme::TEXT)
+                    .strong()
+                    .size(15.5),
+            );
+            ui.add_space(10.0);
 
-                let avail_w = ui.available_width();
-                let label_w = 168.0_f32;
-                let browse_w = 88.0_f32;
-                let field_w = (avail_w - label_w - browse_w - 24.0).max(240.0);
-                let browse_lbl = self.t("Browse");
+            // label, field and Browse button fill the card exactly
+            let label_w = 168.0_f32;
+            let browse_w = 88.0_f32;
+            let field_w =
+                (inner_w - label_w - browse_w - 2.0 * ui.spacing().item_spacing.x).max(120.0);
+            let browse_lbl = self.t("Browse");
 
-                // 1. ui_language
-                {
-                    let label = self.t("OpenLauncher language");
-                    let help = self.t("Save settings and restart OpenLauncher to switch languages");
-                    settings_row_wrapper(
-                        ui,
-                        label_w,
-                        field_w,
-                        &label,
-                        &help,
-                        theme::MUTED,
-                        |ui, w| {
-                            let cur_name = UI_LANGUAGES
-                                .iter()
-                                .find(|(code, _)| *code == self.form.ui_language)
-                                .map(|(_, name)| *name)
-                                .unwrap_or("English");
+            // 1. ui_language
+            {
+                let label = self.t("OpenLauncher language");
+                let help = self.t("Save settings and restart OpenLauncher to switch languages");
+                settings_row(
+                    ui,
+                    label_w,
+                    field_w,
+                    &label,
+                    &help,
+                    theme::MUTED,
+                    |ui, w| {
+                        let cur_name = UI_LANGUAGES
+                            .iter()
+                            .find(|(code, _)| *code == self.form.ui_language)
+                            .map(|(_, name)| *name)
+                            .unwrap_or("English");
+                        theme::combo_slot(ui, w, |ui| {
                             egui::ComboBox::from_id_salt("set_ui_language")
                                 .width(w)
+                                .truncate()
                                 .selected_text(cur_name)
                                 .show_ui(ui, |ui| {
                                     for &(code, name) in UI_LANGUAGES {
@@ -2805,57 +2666,60 @@ impl LauncherApp {
                                         );
                                     }
                                 });
-                        },
-                    );
-                }
-
-                // 2. esys_dir
-                self.settings_dir_row(
-                    ui,
-                    label_w,
-                    field_w,
-                    browse_w,
-                    &browse_lbl,
-                    "E-Sys folder",
-                    r"Contains E-Sys.bat, jre\ and lib\",
-                    DirField::Esys,
+                        });
+                    },
                 );
+            }
 
-                // 3. psdzdata_dir
-                self.settings_dir_row(
-                    ui,
-                    label_w,
-                    field_w,
-                    browse_w,
-                    &browse_lbl,
-                    "psdzdata folder",
-                    "Empty = the one E-Sys is set up with",
-                    DirField::Psdz,
-                );
+            // 2. esys_dir
+            self.settings_dir_row(
+                ui,
+                label_w,
+                field_w,
+                browse_w,
+                &browse_lbl,
+                "E-Sys folder",
+                r"Contains E-Sys.bat, jre\ and lib\",
+                DirField::Esys,
+            );
 
-                // 4. series (main series selector)
-                {
-                    let label = self.t("Main series");
-                    let help = self.t(
+            // 3. psdzdata_dir
+            self.settings_dir_row(
+                ui,
+                label_w,
+                field_w,
+                browse_w,
+                &browse_lbl,
+                "psdzdata folder",
+                "Empty = the one E-Sys is set up with",
+                DirField::Psdz,
+            );
+
+            // 4. series (main series selector)
+            {
+                let label = self.t("Main series");
+                let help = self.t(
                         "Your car's main series (F030 for an F82). Value labels and their option codes are worked out for it; names don't depend on it. Not the E-Sys target: see the lookup below",
                     );
-                    let targets_ref = &self.targets;
-                    settings_row_wrapper(
-                        ui,
-                        label_w,
-                        field_w,
-                        &label,
-                        &help,
-                        theme::MUTED,
-                        |ui, w| {
-                            let cur_code = targets::series_code(&self.form.series);
-                            let selected_text = if cur_code.is_empty() {
-                                targets_ref.series_label("G020")
-                            } else {
-                                targets_ref.series_label(&cur_code)
-                            };
+                let targets_ref = &self.targets;
+                settings_row(
+                    ui,
+                    label_w,
+                    field_w,
+                    &label,
+                    &help,
+                    theme::MUTED,
+                    |ui, w| {
+                        let cur_code = targets::series_code(&self.form.series);
+                        let selected_text = if cur_code.is_empty() {
+                            targets_ref.series_label("G020")
+                        } else {
+                            targets_ref.series_label(&cur_code)
+                        };
+                        theme::combo_slot(ui, w, |ui| {
                             egui::ComboBox::from_id_salt("set_series_presets")
                                 .width(w)
+                                .truncate()
                                 .selected_text(selected_text)
                                 .show_ui(ui, |ui| {
                                     if !cur_code.is_empty()
@@ -2873,58 +2737,63 @@ impl LauncherApp {
                                         }
                                     }
                                 });
-                        },
-                    );
-                }
+                        });
+                    },
+                );
+            }
 
-                // 5. context
-                {
-                    let label = self.t("Reference vehicle");
-                    let help = self.t("Shortens value labels to what matters for this vehicle class");
-                    let contexts = &self.contexts_list;
-                    settings_row_wrapper(
-                        ui,
-                        label_w,
-                        field_w,
-                        &label,
-                        &help,
-                        theme::MUTED,
-                        |ui, w| {
+            // 5. context
+            {
+                let label = self.t("Reference vehicle");
+                let help = self.t("Shortens value labels to what matters for this vehicle class");
+                let contexts = &self.contexts_list;
+                settings_row(
+                    ui,
+                    label_w,
+                    field_w,
+                    &label,
+                    &help,
+                    theme::MUTED,
+                    |ui, w| {
+                        theme::combo_slot(ui, w, |ui| {
                             egui::ComboBox::from_id_salt("set_context")
                                 .width(w)
+                                .truncate()
                                 .selected_text(&self.form.context)
                                 .show_ui(ui, |ui| {
                                     for c in contexts {
                                         ui.selectable_value(&mut self.form.context, c.clone(), c);
                                     }
                                 });
-                        },
-                    );
-                }
+                        });
+                    },
+                );
+            }
 
-                // 6. esys_ui_scale (presets ComboBox + custom numeric edit)
-                {
-                    let label = self.t("E-Sys UI scale");
-                    let help = self.t(
-                        "Try 1 if E-Sys's window gets drawn over itself on a scaled display",
-                    );
-                    let tr = self.tr;
-                    settings_row_wrapper(
-                        ui,
-                        label_w,
-                        field_w,
-                        &label,
-                        &help,
-                        theme::MUTED,
-                        |ui, w| {
-                            ui.horizontal(|ui| {
-                                let combo_w = (w * 0.72).max(160.0);
-                                let custom_w = (w - combo_w - 8.0).max(60.0);
-                                let cur_lbl = tr
-                                    .tr(&esys::ui_scale_label(&self.form.esys_ui_scale))
-                                    .into_owned();
+            // 6. esys_ui_scale (presets ComboBox + custom numeric edit)
+            {
+                let label = self.t("E-Sys UI scale");
+                let help =
+                    self.t("Try 1 if E-Sys's window gets drawn over itself on a scaled display");
+                let tr = self.tr;
+                settings_row(
+                    ui,
+                    label_w,
+                    field_w,
+                    &label,
+                    &help,
+                    theme::MUTED,
+                    |ui, w| {
+                        ui.horizontal(|ui| {
+                            let custom_w = (w * 0.28).max(64.0).floor();
+                            let combo_w = w - custom_w - ui.spacing().item_spacing.x;
+                            let cur_lbl = tr
+                                .tr(&esys::ui_scale_label(&self.form.esys_ui_scale))
+                                .into_owned();
+                            theme::combo_slot(ui, combo_w, |ui| {
                                 egui::ComboBox::from_id_salt("set_esys_ui_scale")
                                     .width(combo_w)
+                                    .truncate()
                                     .selected_text(cur_lbl)
                                     .show_ui(ui, |ui| {
                                         for &(val, lbl) in esys::UI_SCALES {
@@ -2936,38 +2805,33 @@ impl LauncherApp {
                                             );
                                         }
                                     });
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut self.form.esys_ui_scale)
-                                        .desired_width(custom_w)
-                                        .margin(Margin::symmetric(8, 6))
-                                        .vertical_align(Align::Center)
-                                        .hint_text("auto"),
-                                );
                             });
-                        },
-                    );
-                }
+                            theme::text_field(ui, &mut self.form.esys_ui_scale, custom_w, "auto");
+                        });
+                    },
+                );
+            }
 
-                // 7. esys_language
-                {
-                    let label = self.t("E-Sys language");
-                    let help = self.t(
-                        "E-Sys's menus and messages, for E-Sys started by OpenLauncher",
-                    );
-                    let tr = self.tr;
-                    settings_row_wrapper(
-                        ui,
-                        label_w,
-                        field_w,
-                        &label,
-                        &help,
-                        theme::MUTED,
-                        |ui, w| {
-                            let cur_lbl = tr
-                                .tr(esys::esys_language_label(&self.form.esys_language))
-                                .into_owned();
+            // 7. esys_language
+            {
+                let label = self.t("E-Sys language");
+                let help = self.t("E-Sys's menus and messages, for E-Sys started by OpenLauncher");
+                let tr = self.tr;
+                settings_row(
+                    ui,
+                    label_w,
+                    field_w,
+                    &label,
+                    &help,
+                    theme::MUTED,
+                    |ui, w| {
+                        let cur_lbl = tr
+                            .tr(esys::esys_language_label(&self.form.esys_language))
+                            .into_owned();
+                        theme::combo_slot(ui, w, |ui| {
                             egui::ComboBox::from_id_salt("set_esys_language")
                                 .width(w)
+                                .truncate()
                                 .selected_text(cur_lbl)
                                 .show_ui(ui, |ui| {
                                     for &(val, lbl) in esys::ESYS_LANGUAGES {
@@ -2979,71 +2843,74 @@ impl LauncherApp {
                                         );
                                     }
                                 });
-                        },
-                    );
-                }
+                        });
+                    },
+                );
+            }
 
-                // 8. workspace
-                self.settings_dir_row(
+            // 8. workspace
+            self.settings_dir_row(
+                ui,
+                label_w,
+                field_w,
+                browse_w,
+                &browse_lbl,
+                "Workspace",
+                "DB, decrypted cache, definitions, logs (never committed)",
+                DirField::Workspace,
+            );
+
+            // 9. bimmercode_backups_dir
+            self.settings_dir_row(
+                ui,
+                label_w,
+                field_w,
+                browse_w,
+                &browse_lbl,
+                "BimmerCode backups",
+                "Optional: folder with your .cod (iOS) or .dat (Android) backups",
+                DirField::BimmerCode,
+            );
+
+            // 10. cheat_sheets_dir
+            self.settings_dir_row(
+                ui,
+                label_w,
+                field_w,
+                browse_w,
+                &browse_lbl,
+                "Cheat sheets",
+                "Optional: FDL cheat-sheet XMLs (imported locally only)",
+                DirField::CheatSheets,
+            );
+
+            // 11. ista_db (file picker + live colored status badge)
+            {
+                let ista_color = match self.ista_cache_level {
+                    "ok" => theme::OK,
+                    "bad" => theme::BAD,
+                    _ => theme::MUTED,
+                };
+                let label = self.t("ISTA DiagDocDb");
+                let status_text = self.t(&self.ista_cache_text);
+                settings_row(
                     ui,
                     label_w,
                     field_w,
-                    browse_w,
-                    &browse_lbl,
-                    "Workspace",
-                    "DB, decrypted cache, definitions, logs (never committed)",
-                    DirField::Workspace,
-                );
-
-                // 9. bimmercode_backups_dir
-                self.settings_dir_row(
-                    ui,
-                    label_w,
-                    field_w,
-                    browse_w,
-                    &browse_lbl,
-                    "BimmerCode backups",
-                    "Optional: folder with your .cod (iOS) or .dat (Android) backups",
-                    DirField::BimmerCode,
-                );
-
-                // 10. cheat_sheets_dir
-                self.settings_dir_row(
-                    ui,
-                    label_w,
-                    field_w,
-                    browse_w,
-                    &browse_lbl,
-                    "Cheat sheets",
-                    "Optional: FDL cheat-sheet XMLs (imported locally only)",
-                    DirField::CheatSheets,
-                );
-
-                // 11. ista_db (file picker + live colored status badge)
-                {
-                    let ista_color = match self.ista_cache_level {
-                        "ok" => theme::OK,
-                        "bad" => theme::BAD,
-                        _ => theme::MUTED,
-                    };
-                    let label = self.t("ISTA DiagDocDb");
-                    let status_text = self.t(&self.ista_cache_text);
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [label_w, 26.0],
-                            egui::Label::new(RichText::new(&label).color(theme::TEXT).strong())
-                                .wrap(),
-                        );
-                        ui.add_sized(
-                            [field_w, 26.0],
-                            egui::TextEdit::singleline(&mut self.form.ista_db),
-                        );
+                    &label,
+                    &status_text,
+                    ista_color,
+                    |ui, w| {
+                        theme::text_field(ui, &mut self.form.ista_db, w, "");
                         if ui
-                            .add_sized([browse_w, 26.0], theme::secondary_button(&browse_lbl))
+                            .add_sized(
+                                [browse_w, theme::CONTROL_H],
+                                theme::secondary_button(&browse_lbl),
+                            )
                             .clicked()
                         {
-                            let mut dlg = rfd::FileDialog::new()
-                                .add_filter("SQLite", &["sqlite", "db"]);
+                            let mut dlg =
+                                rfd::FileDialog::new().add_filter("SQLite", &["sqlite", "db"]);
                             if let Some(parent) = Path::new(&self.form.ista_db).parent() {
                                 if parent.is_dir() {
                                     dlg = dlg.set_directory(parent);
@@ -3053,25 +2920,10 @@ impl LauncherApp {
                                 self.form.ista_db = path.to_string_lossy().into_owned();
                             }
                         }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.add_space(label_w + 8.0);
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(field_w, 0.0),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                ui.set_max_width(field_w);
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&status_text).color(ista_color).size(12.0),
-                                    )
-                                    .wrap(),
-                                );
-                            },
-                        );
-                    });
-                }
-            });
+                    },
+                );
+            }
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3096,54 +2948,44 @@ impl LauncherApp {
             DirField::CheatSheets => &mut self.form.cheat_sheets_dir,
         };
 
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                [label_w, 26.0],
-                egui::Label::new(RichText::new(&label).color(theme::TEXT).strong()).wrap(),
-            );
-            ui.add_sized([field_w, 26.0], egui::TextEdit::singleline(val));
-            if ui
-                .add_sized([browse_w, 26.0], theme::secondary_button(browse_lbl))
-                .clicked()
-            {
-                let mut dlg = rfd::FileDialog::new();
-                if !val.is_empty() && Path::new(val.as_str()).is_dir() {
-                    dlg = dlg.set_directory(val.as_str());
+        settings_row(
+            ui,
+            label_w,
+            field_w,
+            &label,
+            &help,
+            theme::MUTED,
+            |ui, w| {
+                theme::text_field(ui, val, w, "");
+                if ui
+                    .add_sized(
+                        [browse_w, theme::CONTROL_H],
+                        theme::secondary_button(browse_lbl),
+                    )
+                    .clicked()
+                {
+                    let mut dlg = rfd::FileDialog::new();
+                    if !val.is_empty() && Path::new(val.as_str()).is_dir() {
+                        dlg = dlg.set_directory(val.as_str());
+                    }
+                    if let Some(p) = dlg.pick_folder() {
+                        *val = p.to_string_lossy().into_owned();
+                    }
                 }
-                if let Some(p) = dlg.pick_folder() {
-                    *val = p.to_string_lossy().into_owned();
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.add_space(label_w + 8.0);
-            ui.allocate_ui_with_layout(
-                Vec2::new(field_w, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.set_max_width(field_w);
-                    ui.add(
-                        egui::Label::new(RichText::new(&help).color(theme::MUTED).size(11.5))
-                            .wrap(),
-                    );
-                },
-            );
-        });
-        ui.add_space(6.0);
+            },
+        );
     }
 
-    fn ui_settings_chassis_card(&mut self, ui: &mut egui::Ui) {
-        theme::card_frame()
-            .inner_margin(Margin::symmetric(22, 16))
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new("Chassis lookup: main series and E-Sys connection target")
-                        .color(theme::TEXT)
-                        .strong()
-                        .size(15.0),
-                );
-                ui.add_space(4.0);
-                ui.add(
+    fn ui_settings_chassis_card(&mut self, ui: &mut egui::Ui, width: f32) {
+        theme::card(ui, width, 16, |ui, _| {
+            ui.label(
+                RichText::new("Chassis lookup: main series and E-Sys connection target")
+                    .color(theme::TEXT)
+                    .strong()
+                    .size(15.0),
+            );
+            ui.add_space(4.0);
+            ui.add(
                     egui::Label::new(
                         RichText::new(
                             "BMW gives every chassis two codes that often look alike. The main series (setting above) \
@@ -3155,34 +2997,30 @@ impl LauncherApp {
                     )
                     .wrap(),
                 );
-                ui.add_space(8.0);
+            ui.add_space(8.0);
 
-                let inner_w = ui.available_width();
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let filter_w = 136.0_f32;
-                    let combo_w = 120.0_f32;
-                    let filter_resp = ui.add(
-                        egui::TextEdit::singleline(&mut self.chassis_filter)
-                            .desired_width(filter_w)
-                            .margin(Margin::symmetric(8, 6))
-                            .vertical_align(Align::Center)
-                            .hint_text("Search (e.g. F82)"),
-                    );
-                    let q = self.chassis_filter.trim().to_ascii_uppercase();
-                    if filter_resp.changed() && !q.is_empty() {
-                        if let Some(exact) = self.chassis_list.iter().find(|c| *c == &q) {
-                            self.selected_chassis = exact.clone();
-                        }
+            ui.horizontal(|ui| {
+                ui.spacing_mut().interact_size.y = theme::CONTROL_H;
+                let filter_w = 168.0_f32; // as wide as the labels above
+                let combo_w = 120.0_f32;
+                let filter_resp =
+                    theme::text_field(ui, &mut self.chassis_filter, filter_w, "Search (e.g. F82)");
+                let q = self.chassis_filter.trim().to_ascii_uppercase();
+                if filter_resp.changed() && !q.is_empty() {
+                    if let Some(exact) = self.chassis_list.iter().find(|c| *c == &q) {
+                        self.selected_chassis = exact.clone();
                     }
+                }
 
-                    let shown_sel = if self.selected_chassis.is_empty() {
-                        "Chassis...".to_string()
-                    } else {
-                        self.selected_chassis.clone()
-                    };
+                let shown_sel = if self.selected_chassis.is_empty() {
+                    "Chassis...".to_string()
+                } else {
+                    self.selected_chassis.clone()
+                };
+                theme::combo_slot(ui, combo_w, |ui| {
                     egui::ComboBox::from_id_salt("chassis_lookup_combo")
                         .width(combo_w)
+                        .truncate()
                         .selected_text(shown_sel)
                         .show_ui(ui, |ui| {
                             for ch in &self.chassis_list {
@@ -3192,54 +3030,41 @@ impl LauncherApp {
                                 ui.selectable_value(&mut self.selected_chassis, ch.clone(), ch);
                             }
                         });
-
-                    let info = if self.chassis_list.is_empty() {
-                        "No chassis list yet: Check for updates brings data\\fa".to_string()
-                    } else if self.selected_chassis.is_empty() {
-                        "Choose your chassis code".to_string()
-                    } else {
-                        self.targets.explain(&self.selected_chassis)
-                    };
-                    let info_color = if self.selected_chassis.is_empty() {
-                        theme::MUTED
-                    } else {
-                        theme::TEXT
-                    };
-                    let info_w = (inner_w - filter_w - combo_w - 40.0).max(120.0);
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(info_w, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_max_width(info_w);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(info).color(info_color).size(12.5),
-                                )
-                                .wrap(),
-                            );
-                        },
-                    );
                 });
+
+                let info = if self.chassis_list.is_empty() {
+                    "No chassis list yet: Check for updates brings data\\fa".to_string()
+                } else if self.selected_chassis.is_empty() {
+                    "Choose your chassis code".to_string()
+                } else {
+                    self.targets.explain(&self.selected_chassis)
+                };
+                let info_color = if self.selected_chassis.is_empty() {
+                    theme::MUTED
+                } else {
+                    theme::TEXT
+                };
+                ui.add_space(4.0);
+                ui.add(egui::Label::new(RichText::new(info).color(info_color).size(12.5)).wrap());
             });
+        });
     }
 
-    fn ui_settings_options_card(&mut self, ui: &mut egui::Ui) {
-        theme::card_frame()
-            .inner_margin(Margin::symmetric(22, 16))
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(self.t("Options"))
-                        .color(theme::TEXT)
-                        .strong()
-                        .size(15.0),
-                );
-                ui.add_space(8.0);
+    fn ui_settings_options_card(&mut self, ui: &mut egui::Ui, width: f32) {
+        theme::card(ui, width, 16, |ui, _| {
+            ui.label(
+                RichText::new(self.t("Options"))
+                    .color(theme::TEXT)
+                    .strong()
+                    .size(15.0),
+            );
+            ui.add_space(8.0);
 
-                let export_lbl = self.t(
+            let export_lbl = self.t(
                     "Export every CAFD version (bigger; otherwise the newest 3 plus the versions in your BimmerCode backups)",
                 );
-                ui.checkbox(&mut self.form.export_all_versions, export_lbl);
-            });
+            ui.checkbox(&mut self.form.export_all_versions, export_lbl);
+        });
     }
 
     // ------------------------------------------------------------------ Activity page
@@ -3940,7 +3765,9 @@ impl LauncherApp {
                 ConfirmAction::FullBuild => self.start_step(ctx, "build"),
                 ConfirmAction::UpdateDefsWithLocalChanges => self.start_update_defs(ctx),
                 ConfirmAction::ForceGitUpdate => self.start_git_update(ctx, true),
-                ConfirmAction::InstallRelease { title, tag } => self.start_install_release(ctx, title, tag),
+                ConfirmAction::InstallRelease { title, tag } => {
+                    self.start_install_release(ctx, title, tag)
+                }
             }
         }
     }
@@ -3957,14 +3784,12 @@ impl eframe::App for LauncherApp {
 
         self.ui_sidebar(ctx);
 
-        let main_frame = Frame::new()
-            .fill(theme::BG)
-            .inner_margin(Margin {
-                left: 28,
-                right: 28,
-                top: 20,
-                bottom: 16,
-            });
+        let main_frame = Frame::new().fill(theme::BG).inner_margin(Margin {
+            left: 28,
+            right: 28,
+            top: 20,
+            bottom: 16,
+        });
         egui::CentralPanel::default()
             .frame(main_frame)
             .show(ctx, |ui| {
@@ -3990,36 +3815,85 @@ enum DirField {
     CheatSheets,
 }
 
-fn settings_row_wrapper(
+/// One setting: its label, what `add` puts next to it (it gets the width of the field column) and a help line below.
+fn settings_row(
     ui: &mut egui::Ui,
     label_w: f32,
     field_w: f32,
     label: &str,
     help: &str,
     help_color: Color32,
-    widget_fn: impl FnOnce(&mut egui::Ui, f32),
+    add: impl FnOnce(&mut egui::Ui, f32),
 ) {
+    let gap = ui.spacing().item_spacing.x;
     ui.horizontal(|ui| {
-        ui.add_sized(
-            [label_w, 26.0],
-            egui::Label::new(RichText::new(label).color(theme::TEXT).strong()).wrap(),
-        );
-        widget_fn(ui, field_w);
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(label_w + 8.0);
+        ui.spacing_mut().interact_size.y = theme::CONTROL_H; // drop-down lists as high as the rest
         ui.allocate_ui_with_layout(
-            Vec2::new(field_w, 0.0),
-            Layout::top_down(Align::Min),
+            Vec2::new(label_w, theme::CONTROL_H),
+            Layout::left_to_right(Align::Center),
             |ui| {
-                ui.set_max_width(field_w);
-                ui.add(
-                    egui::Label::new(RichText::new(help).color(help_color).size(11.5)).wrap(),
-                );
+                ui.set_width(label_w);
+                ui.add(egui::Label::new(RichText::new(label).color(theme::TEXT).strong()).wrap());
             },
         );
+        add(ui, field_w);
     });
-    ui.add_space(6.0);
+    ui.horizontal_top(|ui| {
+        ui.add_space(label_w + gap);
+        ui.add(egui::Label::new(RichText::new(help).color(help_color).size(11.5)).wrap());
+    });
+    ui.add_space(8.0);
+}
+
+/// Width of the button column in the Definitions and Updates cards.
+fn button_column(inner_w: f32) -> f32 {
+    178.0_f32.min((inner_w * 0.5).max(138.0))
+}
+
+/// A button with a note to its right, on one center line.
+fn button_with_note(
+    ui: &mut egui::Ui,
+    btn_w: f32,
+    enabled: bool,
+    button: egui::Button<'_>,
+    note: &str,
+) -> bool {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let clicked = ui
+            .add_enabled(enabled, button.min_size(Vec2::new(btn_w, theme::CONTROL_H)))
+            .clicked();
+        ui.add(egui::Label::new(RichText::new(note).color(theme::MUTED).size(11.5)).wrap());
+        clicked
+    })
+    .inner
+}
+
+/// A page in the sidebar. `text` is "icon   name": the icons differ in width, so they get a column of their own.
+fn nav_item(ui: &mut egui::Ui, text: &str, active: bool) -> egui::Response {
+    let (icon, name) = text.split_once(char::is_whitespace).unwrap_or(("", text));
+    let name = name.trim_start();
+    let response =
+        ui.add(theme::nav_button("", active).min_size(Vec2::new(ui.available_width(), 36.0)));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    let color = if active { theme::TEXT } else { theme::MUTED };
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let left = response.rect.left_center();
+    ui.painter().text(
+        left + Vec2::new(20.0, 0.0),
+        egui::Align2::CENTER_CENTER,
+        icon,
+        font.clone(),
+        color,
+    );
+    ui.painter().text(
+        left + Vec2::new(38.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        name,
+        font,
+        color,
+    );
+    response
 }
 
 fn send_bg(tx: &Sender<BgMsg>, ctx: &egui::Context, msg: BgMsg) {
@@ -4143,5 +4017,313 @@ mod tests {
     fn list_contexts_always_includes_none() {
         let missing = Path::new("nonexistent_dir_for_openlauncher_test");
         assert_eq!(list_contexts(missing), vec!["none".to_string()]);
+    }
+}
+
+/// The real pages, laid out without a window: their boxes and texts have to line up.
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    use egui::{Pos2, Rect, Shape};
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Kind {
+        Card,
+        Button,
+        Field,
+        Text,
+    }
+
+    #[derive(Debug, Clone)]
+    struct Item {
+        kind: Kind,
+        rect: Rect,
+        text: String,
+    }
+
+    fn collect(shape: &Shape, clip: Rect, out: &mut Vec<Item>) {
+        match shape {
+            Shape::Vec(v) => v.iter().for_each(|s| collect(s, clip, out)),
+            Shape::Rect(r) if r.rect.height() > 20.0 => {
+                let kind = match r.fill {
+                    theme::CARD if r.stroke.color == theme::BORDER => Kind::Card,
+                    theme::CARD2 | theme::ACCENT => Kind::Button,
+                    theme::LOG => Kind::Field,
+                    _ => return,
+                };
+                out.push(Item {
+                    kind,
+                    rect: r.rect,
+                    text: String::new(),
+                });
+            }
+            Shape::Text(t) => {
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                out.push(Item {
+                    kind: Kind::Text,
+                    rect,
+                    text: t.galley.text().to_string(),
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// Everything on a page of the launcher in a window of this size.
+    fn page(page: Page, size: [f32; 2], setup: impl Fn(&mut LauncherApp)) -> Vec<Item> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let workspace = tempfile::tempdir().unwrap();
+        let cfg = Config {
+            workspace: workspace.path().to_string_lossy().into_owned(),
+            ..Config::default()
+        };
+        let ctx = egui::Context::default();
+        let mut app = LauncherApp::new(
+            &eframe::CreationContext::_new_kittest(ctx.clone()),
+            root,
+            cfg,
+        );
+        // as in a release install; no update checks
+        (app.is_git_clone, app.launcher_blocker, app.launcher_state) =
+            (false, None, LauncherState::Current);
+        app.launcher_installed = Some("4.0.0".to_string());
+        (
+            app.did_defs_check,
+            app.did_launcher_check,
+            app.did_auto_refresh,
+            app.reported_started,
+        ) = (true, true, true, true);
+        app.esys_info = "E-Sys 25.10.03\nmain series G020".to_string();
+        app.launch_sub = "Launch E-Sys 25.10.03 or BimmerCode Backup Editor".to_string();
+        app.page = page;
+        setup(&mut app);
+        let screen = Rect::from_min_size(Pos2::ZERO, size.into());
+        let mut items = Vec::new();
+        for _ in 0..6 {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let full = ctx.run(input, |ctx| {
+                eframe::App::update(&mut app, ctx, &mut eframe::Frame::_new_kittest())
+            });
+            items.clear();
+            full.shapes
+                .iter()
+                .for_each(|s| collect(&s.shape, s.clip_rect, &mut items));
+        }
+        items
+    }
+
+    const SIZES: [[f32; 2]; 4] = [
+        [1120.0, 780.0],
+        [1600.0, 1000.0],
+        [900.0, 1400.0],
+        [760.0, 480.0],
+    ];
+    const LANGUAGES: [&str; 2] = ["en", "zh-CN"];
+
+    fn each(p: Page, setup: impl Fn(&mut LauncherApp), check: impl Fn(&str, f32, Vec<Item>)) {
+        for size in SIZES {
+            for lang in LANGUAGES {
+                let items = page(p, size, |app| {
+                    app.cfg.ui_language = lang.to_string();
+                    app.tr = Translator::new(lang);
+                    setup(app);
+                });
+                check(
+                    &format!("{}x{} {lang}", size[0], size[1]),
+                    size[0] - RIGHT_MARGIN,
+                    items,
+                );
+            }
+        }
+    }
+
+    const LEFT: f32 = 236.0 + 28.0;
+    const RIGHT_MARGIN: f32 = 28.0;
+
+    fn same(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.6
+    }
+
+    fn of(items: &[Item], kind: Kind) -> Vec<Rect> {
+        items
+            .iter()
+            .filter(|i| i.kind == kind && i.rect.left() >= LEFT - 1.0)
+            .map(|i| i.rect)
+            .collect()
+    }
+
+    /// Cards fill the page from edge to edge, alone or in rows with the usual gap, and nothing sticks out to the right.
+    fn check_cards(what: &str, right: f32, items: &[Item]) {
+        let cards = of(items, Kind::Card);
+        assert!(!cards.is_empty(), "{what}: no cards");
+        for c in &cards {
+            let mut row: Vec<_> = cards.iter().filter(|o| same(o.top(), c.top())).collect();
+            row.sort_by(|a, b| a.left().total_cmp(&b.left()));
+            assert!(
+                same(row[0].left(), LEFT),
+                "{what}: a row of cards starts at {}",
+                row[0].left()
+            );
+            assert!(
+                same(row[row.len() - 1].right(), right),
+                "{what}: a row of cards ends at {}, the page at {right}",
+                row[row.len() - 1].right()
+            );
+            for w in row.windows(2) {
+                assert!(
+                    same(w[1].left() - w[0].right(), theme::CARD_GAP),
+                    "{what}: gap {} between cards",
+                    w[1].left() - w[0].right()
+                );
+                assert!(
+                    same(w[0].height(), w[1].height()),
+                    "{what}: cards in a row are {} and {} high",
+                    w[0].height(),
+                    w[1].height()
+                );
+            }
+        }
+        for i in items
+            .iter()
+            .filter(|i| i.rect.left() >= LEFT && i.kind != Kind::Text)
+        {
+            assert!(
+                i.rect.right() <= right + 0.6,
+                "{what}: {i:?} sticks out of the page ({right})"
+            );
+        }
+        // texts of the cards start in one column
+        let first = items.iter().filter(|i| {
+            i.kind == Kind::Text
+                && i.rect.left() > LEFT + 5.0
+                && i.rect.left() < LEFT + 30.0
+                && i.rect.top() > 80.0
+        });
+        for t in first {
+            assert!(
+                same(t.rect.left(), LEFT + 1.0 + f32::from(theme::CARD_PAD)),
+                "{what}: {t:?} isn't in the text column"
+            );
+        }
+    }
+
+    #[test]
+    fn home_cards_line_up() {
+        each(
+            Page::Home,
+            |_| {},
+            |what, right, items| check_cards(what, right, &items),
+        );
+        each(
+            Page::Home,
+            |app| app.launch_opts_open = true,
+            |what, right, items| check_cards(what, right, &items),
+        );
+    }
+
+    #[test]
+    fn home_buttons_and_notes_share_a_center_line() {
+        let items = page(Page::Home, SIZES[0], |_| {});
+        let find = |t: &str| {
+            items
+                .iter()
+                .find(|i| i.kind == Kind::Text && i.text.starts_with(t))
+                .unwrap_or_else(|| panic!("no {t}"))
+                .rect
+        };
+        for (button, note) in [
+            ("Build definitions", "Not needed"),
+            ("Apply names", "After editing"),
+            ("Check contributions", "Before you"),
+            ("Open Updater", "Every release"),
+        ] {
+            assert!(
+                (find(button).center().y - find(note).center().y).abs() <= 1.0,
+                "{button}: {:?} {:?}",
+                find(button),
+                find(note)
+            );
+        }
+        // the version text ends where the card's contents end
+        let esys = find("E-Sys 25.10.03");
+        assert!(
+            same(
+                esys.right(),
+                SIZES[0][0] - RIGHT_MARGIN - 1.0 - f32::from(theme::CARD_PAD)
+            ),
+            "{esys:?}"
+        );
+    }
+
+    #[test]
+    fn settings_controls_line_up() {
+        each(
+            Page::Settings,
+            |_| {},
+            |what, right, items| {
+                check_cards(what, right, &items);
+                let inside = right - 1.0 - f32::from(theme::CARD_PAD);
+                let (fields, buttons) = (of(&items, Kind::Field), of(&items, Kind::Button));
+                let paths = of(&items, Kind::Card)
+                    .into_iter()
+                    .max_by(|a, b| a.height().total_cmp(&b.height()))
+                    .unwrap();
+                let controls: Vec<_> = fields
+                    .iter()
+                    .chain(&buttons)
+                    .filter(|r| r.top() > 100.0 && !same(r.height(), 34.0))
+                    .collect();
+                assert!(controls.len() >= 4, "{what}: {} controls", controls.len());
+                for r in &controls {
+                    assert!(
+                        same(r.height(), theme::CONTROL_H),
+                        "{what}: a control is {} high",
+                        r.height()
+                    );
+                }
+                let controls: Vec<_> = controls
+                    .into_iter()
+                    .filter(|r| paths.contains_rect(**r))
+                    .collect();
+                // in the Paths card: one column for fields and drop-down lists, the Browse buttons end with the card
+                let field_left = LEFT + 1.0 + f32::from(theme::CARD_PAD) + 168.0 + 8.0;
+                for r in controls.iter().filter(|r| r.left() > field_left + 1.0) {
+                    let browse = same(r.right(), inside) && same(r.width(), 88.0);
+                    let scale = fields.contains(r) && same(r.right(), inside - 88.0 - 8.0);
+                    assert!(browse || scale, "{what}: {r:?} is in no column");
+                }
+                for r in controls.iter().filter(|r| same(r.left(), field_left)) {
+                    let whole = same(r.right(), inside - 88.0 - 8.0);
+                    let shares_row = controls
+                        .iter()
+                        .any(|o| same(o.top(), r.top()) && same(o.left(), r.right() + 8.0));
+                    assert!(
+                        whole || shares_row,
+                        "{what}: {r:?} doesn't end with its column"
+                    );
+                }
+            },
+        );
+    }
+
+    #[test]
+    fn sidebar_texts_line_up() {
+        let items = page(Page::Home, SIZES[0], |_| {});
+        let left = |t: &str| {
+            items
+                .iter()
+                .find(|i| i.kind == Kind::Text && i.text == t)
+                .unwrap_or_else(|| panic!("no {t}"))
+                .rect
+                .left()
+        };
+        assert!(same(left("Home"), left("Settings")) && same(left("Settings"), left("Activity")));
+        assert!(
+            same(left("Issues"), left("shamair28/OpenCAFDMap"))
+                && same(left("Issues"), left("Discussions"))
+        );
     }
 }

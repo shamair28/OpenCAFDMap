@@ -6,8 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use egui::{
-    Color32, ColorImage, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame,
-    IconData, Margin, RichText, Stroke, TextStyle, TextureHandle, TextureOptions, Vec2, Visuals,
+    Align, Color32, ColorImage, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame,
+    IconData, Layout, Margin, RichText, Stroke, TextStyle, TextureHandle, TextureOptions, Vec2,
+    Visuals,
 };
 
 pub const BG: Color32 = Color32::from_rgb(0x12, 0x12, 0x14);
@@ -89,9 +90,10 @@ pub fn configure_egui(ctx: &egui::Context) {
             TextStyle::Button,
             FontId::new(13.5, FontFamily::Proportional),
         );
-        style
-            .text_styles
-            .insert(TextStyle::Small, FontId::new(12.0, FontFamily::Proportional));
+        style.text_styles.insert(
+            TextStyle::Small,
+            FontId::new(12.0, FontFamily::Proportional),
+        );
         style.text_styles.insert(
             TextStyle::Heading,
             FontId::new(22.0, FontFamily::Proportional),
@@ -192,6 +194,101 @@ pub fn card_frame() -> Frame {
         .corner_radius(CornerRadius::same(4))
 }
 
+/// Space between a card's border and what is in it, left and right: the same everywhere, so contents line up from card to card.
+pub const CARD_PAD: i8 = 20;
+/// Space between cards, in both directions.
+pub const CARD_GAP: f32 = 14.0;
+/// Height of buttons, text fields and drop-down lists that stand in one row.
+pub const CONTROL_H: f32 = 30.0;
+
+/// A card that is exactly `width` wide, border included (egui adds the border to the margins). `add` gets the width inside.
+pub fn card<R>(
+    ui: &mut egui::Ui,
+    width: f32,
+    pad_y: i8,
+    add: impl FnOnce(&mut egui::Ui, f32) -> R,
+) -> R {
+    let frame = card_frame().inner_margin(Margin::symmetric(CARD_PAD, pad_y));
+    let inner_w = (width - frame.total_margin().sum().x).max(80.0);
+    ui.allocate_ui_with_layout(Vec2::new(width, 0.0), Layout::top_down(Align::Min), |ui| {
+        frame
+            .show(ui, |ui| {
+                ui.set_width(inner_w);
+                add(ui, inner_w)
+            })
+            .inner
+    })
+    .inner
+}
+
+/// A row whose texts and controls share one center line, also the text that comes before the first control. egui sets the
+/// height of a row when it starts, from `interact_size`.
+pub fn row<R>(ui: &mut egui::Ui, height: f32, wrap: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = height;
+        if wrap {
+            ui.horizontal_wrapped(add).inner
+        } else {
+            ui.horizontal(add).inner
+        }
+    })
+    .inner
+}
+
+/// The rest of the page, scrolling when it's too long. The scroll bar is in the page's margin, not on top of the cards.
+/// `add` gets the width for the cards.
+pub fn scroll_page(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui, f32)) {
+    const BAR: f32 = 16.0;
+    let mut rect = ui.available_rect_before_wrap();
+    let width = rect.width();
+    rect.max.x += BAR;
+    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| add(ui, width));
+    });
+}
+
+/// Room of exactly `width` for a drop-down list: with a longer text it would grow into what's next to it.
+pub fn combo_slot(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, CONTROL_H),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().interact_size.y = CONTROL_H;
+            add(ui);
+        },
+    );
+}
+
+/// Space below a card, so the next one is [`CARD_GAP`] away.
+pub fn card_gap(ui: &mut egui::Ui) {
+    ui.add_space(CARD_GAP - ui.spacing().item_spacing.y);
+}
+
+/// A text field exactly `width` wide and as high as the buttons next to it, its text starting where a drop-down list's does.
+pub fn text_field(ui: &mut egui::Ui, value: &mut String, width: f32, hint: &str) -> egui::Response {
+    text_field_in(ui, value, width, hint, TextStyle::Body)
+}
+
+/// [`text_field`] for hex values and the like: with `TextStyle::Monospace`.
+pub fn text_field_in(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    width: f32,
+    hint: &str,
+    style: TextStyle,
+) -> egui::Response {
+    ui.add_sized(
+        [width, CONTROL_H],
+        egui::TextEdit::singleline(value)
+            .font(style)
+            .margin(Margin::symmetric(12, 4))
+            .min_size(Vec2::new(0.0, CONTROL_H))
+            .vertical_align(Align::Center)
+            .hint_text(RichText::new(hint).color(FAINT)), // else as bright as something typed
+    )
+}
+
 /// Primary hero call-to-action button (red `ACCENT`, white bold 14pt, generous padding).
 pub fn hero_button(text: &str) -> egui::Button<'_> {
     egui::Button::new(
@@ -221,7 +318,7 @@ pub fn secondary_button(text: &str) -> egui::Button<'_> {
         .fill(CARD2)
         .stroke(Stroke::new(1.0_f32, BORDER))
         .corner_radius(CornerRadius::same(4))
-        .min_size(Vec2::new(0.0, 28.0))
+        .min_size(Vec2::new(0.0, CONTROL_H))
 }
 
 /// Sidebar navigation button (`active` highlights with elevated surface and bold text).

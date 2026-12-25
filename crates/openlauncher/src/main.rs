@@ -5,6 +5,7 @@ mod gui_backup_editor;
 mod gui_launcher;
 mod i18n;
 mod theme;
+mod window;
 
 use clap::Parser;
 
@@ -45,18 +46,22 @@ fn main() {
         }
     };
 
+    if let Some(graphics) = parsed.graphics {
+        window::choose(graphics);
+    }
+
     match parsed.command {
         None => {
             if let Err(e) = gui_launcher::run_launcher() {
                 maybe_attach_parent_console();
-                eprintln!("OpenLauncher failed: {e:#}");
+                window::report_failure(&ocm_core::config::default_root(), "OpenLauncher", &e);
                 std::process::exit(1);
             }
         }
         Some(cli::Command::BackupEditor) => {
             if let Err(e) = gui_backup_editor::run_backup_editor() {
                 maybe_attach_parent_console();
-                eprintln!("BimmerCode Backup Editor failed: {e:#}");
+                window::report_failure(&ocm_core::config::default_root(), "BimmerCode Backup Editor", &e);
                 std::process::exit(1);
             }
         }
