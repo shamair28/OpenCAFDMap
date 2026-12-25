@@ -132,7 +132,20 @@ public final class Live {
   private static void open(String module, String file) throws Exception {
     Map<String, Object> p = new HashMap<>();
     p.put("file", new File(file));
-    edt(() -> { esys.openModule(module, "module.section.editors", p); return null; });
+    Throwable[] failed = new Throwable[1];
+    java.util.concurrent.CountDownLatch open = new java.util.concurrent.CountDownLatch(1);
+    SwingUtilities.invokeLater(() -> { try { esys.openModule(module, "module.section.editors", p); } catch (Throwable e) { failed[0] = e; } finally { open.countDown(); } });
+    // E-Sys may ask first whether to save what the last tool changed
+    while (!open.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+      if (dialogs().isEmpty()) continue;
+      say("     E-Sys asks " + dialogs());
+      edt(() -> {
+        for (Window w : Window.getWindows())
+          if (w instanceof Dialog && w.isShowing() && ((Dialog) w).isModal()) for (AbstractButton b : all(w, AbstractButton.class, x -> "No".equals(x.getText()) || "Nein".equals(x.getText()))) { b.doClick(0); return null; }
+        return null;
+      });
+    }
+    if (failed[0] != null) throw new Exception(failed[0]);
   }
 
   private static JTree fdlTree() throws Exception { return edt(() -> CheatSheet.findTree(frame)); }
