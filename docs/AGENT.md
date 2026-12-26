@@ -62,6 +62,7 @@ for byte those of 25.10.
 | `Esys` | **what differs between the windows of E-Sys versions**, and the private parts of E-Sys we need |
 | `Caf`, `Profile`, `Orders`, `Psdz` | **what differs between their documents**: CAFDs, vehicle profiles, vehicle orders, PsdZ. Everything else uses these. The classes ending in `25` are for E-Sys 25.x and 26.x, those ending in `3` for 3.x; only the ones that fit are ever loaded |
 | `TreeWatch`, `Names`, `Def`, `Pack`, `Labeller`, `OnDemand` | names |
+| `EditRow` | makes room for E-Sys's drop-down list when a value with a long label is edited |
 | `Tools`, `CompareNcd`, `CheatSheet`, `FaHelper` + `FaTables`, `Dtc` + `Hsfz` | the OpenLauncher section |
 | `Backup` | FA / SVT auto-backup |
 | `Decrypt`, `Jaxb` | decryption (also headless), E-Sys's model objects as XML |

@@ -208,6 +208,43 @@ public final class Live {
       return picked + " picked, " + typed + " typed only";
     });
     check(values == null, "10 values picked by name and 10 typed as hex" + (values == null ? "" : ": " + values));
+    check(true, "the longest list can be opened: " + longestList(tree));
+  }
+
+  /** Edits the value with the longest labels of the open NCD: E-Sys has to show its whole drop-down list (issue 40). */
+  private static String longestList(JTree tree) throws Exception {
+    CheatSheet.Hit hit = edt(() -> {
+      CheatSheet.Hit longest = null;
+      int most = 0;
+      for (CheatSheet.Hit h : CheatSheet.index(tree).functions.values()) {
+        if (h.function.values().size() < 2 || h.function.read() == null) continue;
+        for (Caf.Value v : h.function.values()) if (v.name() != null && v.name().length() > most) { most = v.name().length(); longest = h; }
+      }
+      return longest;
+    });
+    edt(() -> {
+      for (int i = 0; i < hit.node.getChildCount(); i++) {
+        com.bmw.esys.gui.component.DefaultValidatingTreeNode c = (com.bmw.esys.gui.component.DefaultValidatingTreeNode) hit.node.getChildAt(i);
+        if (!Caf.MODEL.isRead(c.getUserObjectNoWrapper())) continue;
+        javax.swing.tree.TreePath p = new javax.swing.tree.TreePath(((javax.swing.tree.DefaultMutableTreeNode) c.getChildAt(0)).getPath());
+        tree.expandPath(p.getParentPath());
+        tree.setSelectionPath(p);
+        tree.scrollPathToVisible(p);
+        tree.startEditingAtPath(p);
+      }
+      return null;
+    });
+    Thread.sleep(300);
+    picture("list");
+    return edt(() -> {
+      List<javax.swing.JComboBox> l = all(tree, javax.swing.JComboBox.class, x -> true);
+      if (l.isEmpty()) throw new IllegalStateException("no list for " + hit.function.name());
+      java.awt.Rectangle list = l.get(0).getBounds();
+      Component row = l.get(0).getParent();
+      if (!new java.awt.Rectangle(row.getSize()).contains(list)) throw new IllegalStateException("the list of " + hit.function.name() + " is at " + list + ", outside its row of " + row.getSize());
+      tree.cancelEditing();
+      return hit.function.name() + ", " + list.width + " px";
+    });
   }
 
   private static void compare() throws Exception {

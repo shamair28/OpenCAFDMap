@@ -572,6 +572,43 @@ public final class Tests {
   }
 
   /** The names of the classes tell {@link LinkCheck} which E-Sys versions they're for. */
+  /** E-Sys's editor for a value with long labels (issue 40): the drop-down list has to be in the row, not below it. */
+  static void testLongValueLabelsCanBeEdited() throws Exception {
+    String[] shorter = { "aktiv", "nicht_aktiv" };
+    String[] longer = { "wert_01 anzeige_kmh [default]",
+        "wert_06 autom_anzeige_bei_nicht_aktiver_pia_einheit_wegstrecke [!(TK#3490 | TK#3488) & !(US & !SA838 | SA812)]" };
+    java.awt.Rectangle[] stock = editRow(longer, 1600, false), wide = editRow(longer, 1600, true), narrow = editRow(longer, 500, true);
+    yes(stock[0].intersection(stock[1]).isEmpty(), "E-Sys alone doesn't show the list (the reason for EditRow)");
+    yes(wide[0].contains(wide[1]) && wide[1].width > 400 && wide[2].width == wide[1].width, "the whole list is in the row: " + wide[1] + " in " + wide[0]);
+    yes(narrow[0].contains(narrow[1]) && narrow[3].x + narrow[3].width <= 500, "it ends where the window ends: " + narrow[3]);
+    eq(Arrays.toString(editRow(shorter, 1600, false)), Arrays.toString(editRow(shorter, 1600, true)));   // what fits stays as E-Sys made it
+  }
+
+  /** the row (at 0, 0), the list in it, the list's own size before, and the row's place in the tree */
+  private static java.awt.Rectangle[] editRow(String[] entries, int treeWidth, boolean fixed) throws Exception {
+    java.awt.Rectangle[] r = new java.awt.Rectangle[4];
+    javax.swing.JTree tree = new javax.swing.JTree(new javax.swing.tree.DefaultMutableTreeNode("value"));
+    javax.swing.JComboBox<String> list = new javax.swing.JComboBox<>(entries);
+    javax.swing.JPanel row = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+    javax.swing.SwingUtilities.invokeAndWait(() -> {
+      // as ValidatingTreeCellEditor.getCheckBox does it
+      int w = 0;
+      for (String s : entries) w = Math.max(w, javax.swing.SwingUtilities.computeStringWidth(list.getFontMetrics(list.getFont()), s));
+      list.setPreferredSize(new java.awt.Dimension(w + 20, 16));
+      r[2] = new java.awt.Rectangle(list.getPreferredSize());
+      row.add(new javax.swing.JLabel("icon"));
+      row.add(list);
+      row.setPreferredSize(new java.awt.Dimension(400, 16));
+      tree.setSize(treeWidth, 300);
+      if (fixed) tree.addContainerListener(new EditRow());
+      tree.add(row);
+      row.setBounds(40, 20, 400, 16);
+      row.doLayout();
+    });
+    javax.swing.SwingUtilities.invokeAndWait(() -> { r[0] = new java.awt.Rectangle(row.getSize()); r[1] = list.getBounds(); r[3] = row.getBounds(); });
+    return r;
+  }
+
   static void testLinkCheckKnowsWhichClassesAnESysNeeds() {
     eq(true, LinkCheck.applies("openlauncher/agent/Caf3$GroupOf.class", true));
     eq(false, LinkCheck.applies("openlauncher/agent/Caf3.class", false));

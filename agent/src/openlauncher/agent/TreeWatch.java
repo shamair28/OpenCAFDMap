@@ -51,6 +51,7 @@ final class TreeWatch implements PropertyChangeListener {
   private void watch(JTree tree) {
     if (!trees.add(tree)) return;
     tree.addPropertyChangeListener(JTree.TREE_MODEL_PROPERTY, this);
+    if (labels) tree.addContainerListener(new EditRow());
     show(tree);
   }
 
