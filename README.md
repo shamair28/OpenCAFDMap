@@ -125,6 +125,8 @@ New names and definition files are merged into the repo all the time; you don't 
 
 Your workspace (DB, settings, `my_names.tsv`) is never touched.
 
+**OpenLauncher v4** is the next OpenLauncher: one program, faster in E-Sys, no Python. **Updates → Try OpenLauncher v4** installs it into a folder of its own (`OpenLauncher4`, next to this one), copies your settings and `my_names.tsv`, and puts a shortcut on your desktop. This v3 stays as it is, so to go back you just open it again. v4 is never offered as a v3 update, and it updates itself.
+
 **Launcher updates** (new OpenLauncher releases) are checked when OpenLauncher opens too. **Update launcher** downloads the latest release's `OpenLauncher-Setup.bat` and runs it for the folder OpenLauncher is installed in, even if that isn't the default folder. OpenLauncher closes, setup replaces the program files (keeping `workspace\` and `config.json`) and OpenLauncher starts again. Close E-Sys first. Any edits you made in `names\`, `definitions\` or `data\` are backed up to `workspace\backups\` first. If the release's definitions are older than the ones you had, OpenLauncher offers the newer definitions again right after.
 
 **Git clones** follow `origin/main` instead of releases:

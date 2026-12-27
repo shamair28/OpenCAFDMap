@@ -19,6 +19,7 @@ import config  # noqa: E402
 import esys  # noqa: E402
 from esys_targets import CHASSIS_TARGET, SERIES_CHASSIS, explain  # noqa: E402
 import pipeline  # noqa: E402
+import try_v4  # noqa: E402
 import updater  # noqa: E402
 import appicon  # noqa: E402
 import ui_theme as ui  # noqa: E402
@@ -274,9 +275,19 @@ class OpenLauncher(tk.Tk):
             note = "You're on the v3 preview"
         else:
             self.btn_stable = ttk.Button(sr, text=self.tr("Try the preview"), style="Ghost.TButton", command=self.try_preview)
-            note = "Test the next v3 version early; Back to stable returns any time"
+            note = "Test the next v3 early, go back any time"
         self.btn_stable.pack(side="left")
         ttk.Label(sr, text=self.tr(note), style="CardMuted.TLabel").pack(side="left", padx=10)
+        # OpenLauncher v4 is a program of its own: it goes into its own folder and this install stays
+        if os.name == "nt":
+            ttk.Label(u, text=self.tr("NEW: OPENLAUNCHER V4"), style="CardMuted.TLabel").pack(anchor="w", pady=(10, 0))
+            vr = ttk.Frame(u, style="Card.TFrame")
+            vr.pack(fill="x", pady=(2, 0))
+            self.btn_v4 = ttk.Button(vr, width=22, command=self.v4_clicked)
+            self.btn_v4.pack(side="left")
+            ttk.Label(vr, text=self.tr("Faster, and without Python. v3 stays installed"), style="CardMuted.TLabel",
+                      wraplength=185, justify="left").pack(side="left", padx=10)
+            self.show_v4()
         self.set_launcher_state("check")
 
         # folders + latest activity -----------------------------------------------
@@ -828,6 +839,81 @@ class OpenLauncher(tk.Tk):
                                                      version=ver))
         threading.Thread(target=work, daemon=True).start()
 
+    # ---------------------------------------------------------------- OpenLauncher v4
+    def show_v4(self):
+        self.btn_v4.configure(text=self.tr("Start OpenLauncher v4" if try_v4.find() else "Try OpenLauncher v4"))
+
+    def v4_clicked(self):
+        """Updates > Try OpenLauncher v4: install it into its own folder (ocm/try_v4.py), or start the one that's there."""
+        title = "Try OpenLauncher v4"
+        folder = try_v4.find()
+        if folder:
+            self._start_v4(folder)
+            return
+        if self.busy:
+            messagebox.showinfo(self.tr(title), self.tr("Wait for the current task to finish first."))
+            return
+        self.btn_v4.state(["disabled"])
+
+        def done(message=None):
+            if message:
+                self.q.put(message)
+            self.q.put(lambda: self.btn_v4.state(["!disabled"]))
+
+        def look():
+            try:
+                ver, folder = try_v4.latest(), try_v4.target()
+            except (updater.UpdateError, OSError) as e:
+                done(f"Looking for OpenLauncher v4: {e}")
+                self.q.put(lambda e=e: messagebox.showerror(self.tr(title), str(e)))
+                return
+            done()
+            if ver:
+                self.q.put(lambda: self._install_v4(title, ver, folder))
+            else:
+                self.q.put(lambda: messagebox.showinfo(self.tr(title), self.tr("There's no OpenLauncher v4 to install yet. "
+                                                                              "Check again later.")))
+        threading.Thread(target=look, daemon=True).start()
+
+    def _install_v4(self, title, ver, folder):
+        text = [f"OpenLauncher v{ver} gets a folder of its own:\n{folder}",
+                "Your settings and my_names.tsv are copied, and a shortcut goes on your desktop.",
+                "This v3 stays as it is. To go back, just open it again."]
+        if "-" in ver:
+            text.insert(1, "v4 is still in beta.")
+        if self.busy or not messagebox.askyesno(
+                self.tr(title), "\n\n".join(self.tr(t) for t in text + ["Install it now?"])):
+            return
+        self._lock(True)
+        self.btn_v4.state(["disabled"])
+
+        def work():
+            try:
+                where = try_v4.install(ver, self.q.put)
+                link = try_v4.shortcut(where)
+                self.q.put(f"Shortcut created: {link}" if link else
+                           "No shortcut was created. v4 can make one: Desktop shortcut on its first page")
+                self.q.put(lambda: self._v4_installed(title, ver, where))
+            except (updater.UpdateError, OSError, ValueError) as e:
+                self.q.put(f"INSTALLING V4 FAILED: {e}")
+                self.q.put(lambda e=e: messagebox.showerror(self.tr(title), str(e)))
+            self.q.put(lambda: self.btn_v4.state(["!disabled"]))
+            self.q.put(None)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _v4_installed(self, title, ver, folder):
+        self.show_v4()
+        if messagebox.askyesno(self.tr(title), "\n\n".join(self.tr(t) for t in (
+                f"OpenLauncher v{ver} is installed.", "Start it now?"))):
+            self._start_v4(folder)
+
+    def _start_v4(self, folder):
+        try:
+            try_v4.start(folder)
+            self.write(f"OpenLauncher v{try_v4.version_in(folder)} started from {folder}")
+        except OSError as e:
+            messagebox.showerror(self.tr("Start OpenLauncher v4"), str(e))
+
     # ---------------------------------------------------------------- actions
     def _lock(self, busy):
         """Mark a background task as running (or finished): the task buttons and Start E-Sys follow."""
@@ -837,7 +923,8 @@ class OpenLauncher(tk.Tk):
 
     def write(self, line):
         up = line.lstrip().upper()
-        tag = ("err" if up.startswith(("FAILED", "UPDATE FAILED", "LAUNCHER UPDATE FAILED", "ERROR")) else
+        tag = ("err" if up.startswith(("FAILED", "UPDATE FAILED", "LAUNCHER UPDATE FAILED", "INSTALLING V4 FAILED",
+                                      "ERROR")) else
                "head" if line.startswith("==") else
                "ok" if up.startswith(("DONE", "E-SYS STARTED", "SETTINGS SAVED", "SHORTCUT CREATED")) else None)
         self.log.insert("end", line + "\n", (tag,) if tag else ())
