@@ -2,18 +2,20 @@
 
 **OpenLauncher** is a free, open-source launcher for BMW E-Sys that brings readable coding names back to F- and G-chassis CAFDs, using your own psdzdata and a community-maintained list of names. **Open CAFD Map** is the name data behind it.
 
-**Downloads:** [![stable](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?label=stable)](https://github.com/shamair28/OpenCAFDMap/releases/latest) [![v3 preview](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v3.*&include_prereleases&sort=semver&label=v3%20preview&color=e5383b)](https://github.com/shamair28/OpenCAFDMap/releases?q=prerelease%3Atrue&expanded=true) [![v2](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v2.*&sort=semver&label=v2&color=6e7781)](https://github.com/shamair28/OpenCAFDMap/releases?q=%22%28v2%29%22&expanded=true)
+**Downloads:** [![v3 stable](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?label=v3%20stable)](https://github.com/shamair28/OpenCAFDMap/releases/latest) [![v4 beta](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v4.*&include_prereleases&sort=semver&label=v4%20beta&color=e5383b)](https://github.com/shamair28/OpenCAFDMap/releases?q=v4+prerelease%3Atrue&expanded=true) [![v2](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v2.*&sort=semver&label=v2&color=6e7781)](https://github.com/shamair28/OpenCAFDMap/releases?q=%22%28v2%29%22&expanded=true)
 
 > **Documentation:** [shamair28.github.io/OpenCAFDMap-docs](https://shamair28.github.io/OpenCAFDMap-docs/)
 >
 > This README is an overview. See the docs site for more detailed documentation: setup, every OpenLauncher feature, the tools inside E-Sys, the BimmerCode Backup Editor, updating and contributing.
+
+> **This branch is OpenLauncher v2, which is no longer developed.** It still gets new names through **Check for updates**, but no features or fixes. Use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest) instead: **Updates → Try OpenLauncher v3** keeps your workspace and settings. From v3.1.0 you can also try [v4](https://github.com/shamair28/OpenCAFDMap/tree/rust-test).
 
 Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then shows a tree of dots. Open CAFD Map rebuilds what it can on your own machine:
 
 - **Value labels from BMW's own coding rules.** Every value still carries the rule that selects it, and it's turned into readable text. For example `wert_02 [SA5AC]` means "value 2, coded when option 5AC is fitted". `[n/a here]` means the rule never applies to your reference vehicle class.
 - **Names from the community.** `names\*.tsv` holds group, function and value names people have found: BimmerCode, screenshots, coding tables, backup diffs. Each name is keyed by CAFD id + datagroup + byte + mask, so it applies to every software version that has that function.
 - **Contributed definition XMLs and cheat sheets.** `definitions\` holds definition files and cheat sheets people have shared, including the public community cheat sheets (GPL-3.0). `names\cheatsheet\` adds BMW names from a cheat sheet whose file can't be shipped. Their names are merged in the same way. A contributed definition is also used directly when your psdzdata doesn't have that CAFD version.
-- **BMW's untrimmed names.** `definitions\untrimmed\` holds BMW's own group, function and value names (including the `aktiv` / `nicht_aktiv` labels of on/off options) from untrimmed CAFD dumps: about 249,000 functions, 530,000 values and 9,500 groups across 313 CAFD ids, covering G- and F-chassis ECUs. For G020 and F030, about 92% of functions across every CAFD version carry these verified names. They're keyed by each datagroup's exact function layout, so they apply to every software version with that layout and never land where bits moved. They're used twice: built into your definition DB (Backup Editor and E-Sys), and applied by the E-Sys agent at runtime, so even CAFD versions that were never exported get named when you open them.
+- **Names from untrimmed CAFDs and E-Sys Plus.** `definitions\untrimmed\` holds BMW's own group, function and value names from psdzdata old enough to still carry them, plus names from E-Sys Plus's lists. **v2 shows most of the E-Sys Plus names without a mark**, so you can't tell the two apart here. v3 and v4 mark every name that isn't proven for your CAFD version with ` (?)`. In v2, check a name before coding with it.
 - **Option titles.** FP criteria show the factory option's title (`SA5AC High-beam assistant`), from `data\sa_titles.tsv` or your own decrypted ISTA database.
 
 - **BMW-style placeholders** for everything not named yet: `<Group>_<start>_<end>_<mask>`, e.g. `PfFesMaster_9_9_255`.
@@ -21,14 +23,7 @@ Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then show
 Everything above ships with the repo, so a fresh install sees every shared name. Only your private `my_names.tsv` and cheat sheets you add yourself stay local.
 
 ### Coverage
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.svg">
-  <img src="docs/images/coverage-light.svg" alt="Coding names by chassis: every CAFD is named, with verified BMW names where they exist and dynamically calculated names for the rest. Verified share of CAFD ids: G-chassis 84% (G029 Z4 98%, G042 2 Series Coupé 98%, J029 Supra 98%, G015 8 Series 97%, G020 3/4 Series 96%, G001 X3/X4 95%, G011 7 Series 94%, G030 5/6 Series 94%, G038 5 Series long 93%, G008 iX3 93%, G005 X5/X6 90%, G007 X7 88%, G060 5 Series 57%, G070 7 Series 43%, U006 2 Series Active Tourer 38%); F-chassis 94% (F001 7 Series 100%, F010 5/6 Series 100%, F025 X3/X4 100%, F030 3/4 Series 100%, F015 X5/X6 99%, F020 1/2 Series 99%, F045 2 Active/Gran Tourer 93%, F056 MINI 89%, F040 1 Series 89%)" width="760">
-</picture>
-
-Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 151 of 193 CAFD ids (78%) have verified BMW names.
-
-OpenLauncher works with any main series: set it in OpenLauncher. For G020 and F030, about 92% of functions across every CAFD version carry BMW's own verified names. OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
+Which CAFDs have names, and where they come from, is in the [current README](https://github.com/shamair28/OpenCAFDMap#coverage). v2 gets the same names, but without the marks.
 
 ### Before / after
 The same BDC NCD (CAFD 00007083) in E-Sys's FDL-Editor, first in stock E-Sys, then in E-Sys started from OpenLauncher:
