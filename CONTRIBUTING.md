@@ -81,6 +81,7 @@ GitHub picks `main` by default, so change the **base** branch for code. Names go
 
 ## Before you open a pull request
 1. Press **Check contributions** in OpenLauncher (or run `python ocm\check_names.py --db`). There must be no errors, and your rows should match your DB.
+   For versioned rows, each local CAFD version in the specified range is checked. **Not found** means that version is in the DB but lacks the field or value; **not checked** means the DB has no version in that range. Use a DB built from the exact CAFD you checked. GitHub runs format checks without PSdZData.
 2. **Check what you're committing.** Keep names and code in separate pull requests, and never commit:
    - psdzdata or decrypted psdzdata files (BMW's own CAFD/FAFP XMLs)
    - your workspace DB
@@ -104,7 +105,7 @@ For local CAFD analysis, `esys\decrypt.js` accepts a comma-separated list of CAF
 |---|---|---|
 | `main` | OpenLauncher v3, and the **names for every version**: every install (v2 and v3) downloads `names\`, `definitions\`, `data\` from `main`. Name pull requests go here, code pull requests don't. | `v3.x.y`, GitHub's *latest* release |
 | `v3-testing` | the next v3 version and its tests; merge `main` into it regularly. Python launcher and E-Sys script pull requests go here. | `v3.x.y-rc.N`, pre-releases "(v3 preview)" |
-| `rust-test` | OpenLauncher v4, the Rust version, in testing. Rust pull requests go here. | none yet |
+| `rust-test` | OpenLauncher v4, the Rust version, in testing. Rust pull requests go here. | `v4.x.y-beta.N`, pre-releases "(v4 preview)" |
 | `v2` | OpenLauncher v2 maintenance (fixes only) | `v2.x.y`, "(v2)", never *latest* |
 
 Keep the name `main`: installed launchers fetch name updates from it by name.
@@ -118,4 +119,4 @@ git push origin v3.0.1
 
 `.github/workflows/release.yml` (the same file on every branch) checks the names and the manifest, builds `OpenCAFDMap.zip` (+ `.sha256`) with `installer/build_release.py`, and publishes the release for the tag's channel. Tag after the definitions bot's commit when names changed (`defs_manifest.py --check` must pass).
 
-**Which update an install gets** (`ocm/updater.py`): an install follows the newest release of its *own* major version, never GitHub's *latest* release, and setup is always given the exact tag. v2 stays on v2 until the user picks **Try OpenLauncher v3**; a v3 install follows v3; a v3 preview install also follows newer previews (**Try the preview** / **Back to stable**). Setup run by hand installs the latest release; on an existing v2 install it asks whether to upgrade to v3 or stay on v2, and the setup attached to v2 releases installs v2. OpenLauncher v2.3.10 and older (which take GitHub's latest release) are kept on v2 by setup itself. Name-only changes don't need a release: **Check for updates** picks them up from `main` for every version.
+**Which update an install gets** (`ocm/updater.py`): an install follows the newest release of its *own* major version, never GitHub's *latest* release, and setup is always given the exact tag. v2 stays on v2 until the user picks **Try OpenLauncher v3**; a v3 install follows v3; a v3 preview install also follows newer previews (**Try the preview** / **Back to stable**). v4 is never an update of v3: **Try OpenLauncher v4** (`ocm/try_v4.py`) installs the newest v4 release, or the newest v4 preview while there is none, into its own folder. Setup run by hand installs the latest release; on an existing v2 install it asks whether to upgrade to v3 or stay on v2, and the setup attached to v2 releases installs v2. OpenLauncher v2.3.10 and older (which take GitHub's latest release) are kept on v2 by setup itself. Name-only changes don't need a release: **Check for updates** picks them up from `main` for every version.

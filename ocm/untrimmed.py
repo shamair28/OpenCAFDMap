@@ -33,6 +33,7 @@ Groups whose layout isn't packaged fall back to exact field matches of BMW's own
 
 Package rows (tab separated):   kind  address  layout_hash  start  end  mask  value_hex  name  [reason|versions]
     G = group name (layout_hash "*" = fallback for any layout), F = function name, V = value name,
+        ("?" in transferred\: a value the version has and no list names, untrimmed_chain.py; not in the compatibility pack)
     R = rule print of a function (in name), S = E-Sys Plus reference of a raw layout (in name)
   bmw\ only, with the CAFD versions in the 9th column (main_sub_patch, comma separated):
     D = the versions pack-caf read this layout from (no name),
@@ -51,6 +52,9 @@ Package rows (tab separated):   kind  address  layout_hash  start  end  mask  va
     python ocm\untrimmed.py pack-db <sqlite> [src..]  names already in a definition DB -> raw\ (sources: untrimmed fwl)
     python ocm\untrimmed.py realign <db.sqlite>.. [id..]  raw\ -> transferred\; the definition DBs must hold every
                                                     version of those CAFDs (e.g. workspace\cafd_defs_G020.sqlite)
+                                                    Then run untrimmed_chain.py: it follows fields from version to
+                                                    version and adds what realign can't reach. realign alone rewrites
+                                                    transferred\ without those names.
     python ocm\untrimmed.py vet [id..]              re-check transferred rows against BMW's own names
     python ocm\untrimmed.py compat [id..]           rewrite the top-level compatibility pack (done after every pack,
                                                     realign and vet)
@@ -465,6 +469,7 @@ def cache_layouts(dbs, ids, one_fn=None):
 
 
 # SYSTEM datagroups PSdZ finds by name (build_defdb.protect_system): never borrowed from E-Sys Plus by address
+UNKNOWN_VALUE = "?"         # a value code the package knows but no list names (untrimmed_chain.py)
 SYSTEM_NAMES = {"TL_ID", "CAF_ID", "SIGNATURE"}
 
 
@@ -759,10 +764,16 @@ def compat(cid):
         for key, e in src.items():
             o = out[key]
             o["G"] = o["G"] or e["G"]
+            # untrimmed_chain.py: a value no list names is a "?" row, which those launchers have no use for, and a field
+            # with nothing but such values stays out (they can't mark it as unverified)
+            unnamed = {k[:3] for k, n in e["V"].items() if n == UNKNOWN_VALUE}
+            unnamed -= {k[:3] for k, n in e["V"].items() if n != UNKNOWN_VALUE}
             for k, n in e["F"].items():
-                o["F"].setdefault(k, n)
+                if k not in unnamed:
+                    o["F"].setdefault(k, n)
             for k, n in e["V"].items():
-                o["V"].setdefault(k, n)
+                if n != UNKNOWN_VALUE:
+                    o["V"].setdefault(k, n)
     fallback = dict(tfb)
     fallback.update(bfb)
     out = {k: dict(e, R={}, S=None, D=set(), W={}, X={}) for k, e in out.items() if e["G"] or e["F"] or e["V"]}

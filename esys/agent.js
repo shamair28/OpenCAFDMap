@@ -951,10 +951,56 @@
     } catch (eChildren) {}
   }
 
+  // E-Sys 25.x and 26.x put a value's drop-down list into a row that is always 400 pixels wide (ValidatingTreeCellEditor)
+  // and make the list as wide as its longest entry. A list that doesn't fit wraps below the row, where nobody sees it:
+  // the row looks empty and no other value can be chosen (issue 40). Our value labels are often that long, so the row gets
+  // as wide as it needs to be, as far as the window has room. E-Sys's editor itself stays as it is.
+  var editTrees = new java.util.WeakHashMap();
+  function watchEditing(tree) {
+    if (editTrees.containsKey(tree)) return;
+    editTrees.put(tree, true);
+    var before = tree.getClientProperty("ocm.editRow");    // this script's, before a hot reload
+    if (before) tree.removeContainerListener(before);
+    var listener = new java.awt.event.ContainerAdapter({
+      componentAdded: function (e) {
+        try {
+          var row = e.getChild();
+          if (!(row instanceof javax.swing.JPanel)) return;
+          var list = Java.from(row.getComponents()).filter(function (c) { return c instanceof javax.swing.JComboBox; })[0];
+          if (!list) return;
+          // Swing gives the row its place right after this. What runs next still comes before anything is painted.
+          SwingUtilities.invokeLater(function () {
+            if (row.getParent() !== tree) return;
+            var seen = tree.getVisibleRect();
+            fitEditRow(row, list, seen.x + seen.width - row.getX());
+          });
+        } catch (eRow) { log("Edit row error: " + eRow); }
+      }
+    });
+    tree.putClientProperty("ocm.editRow", listener);
+    tree.addContainerListener(listener);
+  }
+
+  // room: how wide the row can be before it leaves the visible part of the window
+  function fitEditRow(row, list, room) {
+    var others = Java.from(row.getComponents()).reduce(function (w, c) { return c === list ? w : w + c.getPreferredSize().width; }, 0);
+    var d = list.getPreferredSize(), was = row.getWidth();
+    if (others + d.width <= Math.min(was, room)) return;
+    // with little room it keeps E-Sys's width: the entries are cut off then, but the list is there
+    var width = Math.min(others + d.width, Math.max(room, Math.min(was, 400)));
+    list.setPreferredSize(new java.awt.Dimension(width - others, d.height));
+    row.setPreferredSize(new java.awt.Dimension(width, row.getPreferredSize().height));
+    row.setSize(width, row.getHeight());
+    row.doLayout();
+    row.validate();
+    row.repaint();
+  }
+
   function scanContainer(comp) {
     if (!comp) return;
     if (comp instanceof JTree) {
       try {
+        watchEditing(comp);
         var model = comp.getModel();
         var root = model ? model.getRoot() : null;
         if (root && typeof root.getUserObjectNoWrapper === "function") {
@@ -1062,6 +1108,7 @@
   System.getProperties().put("ocm.tick", tickFn);
   // Test hook (used by tools\test_agent.js to run the mapping headlessly on a JAXB Caf1).
   System.getProperties().put("ocm.applyCaf", function (caf) { return applyAndDumpCaf(caf); });
+  System.getProperties().put("ocm.watchEditing", watchEditing);      // test hook (tests/edit_row.js)
   System.getProperties().put("ocm.lastModified", java.lang.Long.valueOf(SCRIPT_FILE.lastModified()));
   log("OpenCAFDMap script loaded (timestamp=" + SCRIPT_FILE.lastModified() + ")");
 
