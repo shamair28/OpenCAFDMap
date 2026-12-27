@@ -2,19 +2,31 @@
 
 **OpenLauncher** is a free, open-source launcher for BMW E-Sys that brings readable coding names back to F- and G-chassis CAFDs, using your own psdzdata and a community-maintained list of names. **Open CAFD Map** is the name data behind it.
 
-**Downloads:** [![stable](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?label=stable)](https://github.com/shamair28/OpenCAFDMap/releases/latest) [![v3 preview](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v3.*&include_prereleases&sort=semver&label=v3%20preview&color=e5383b)](https://github.com/shamair28/OpenCAFDMap/releases?q=prerelease%3Atrue&expanded=true) [![v2](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v2.*&sort=semver&label=v2&color=6e7781)](https://github.com/shamair28/OpenCAFDMap/releases?q=%22%28v2%29%22&expanded=true)
+**Downloads:** [![v3 stable](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?label=v3%20stable)](https://github.com/shamair28/OpenCAFDMap/releases/latest) [![v4 beta](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v4.*&include_prereleases&sort=semver&label=v4%20beta&color=e5383b)](https://github.com/shamair28/OpenCAFDMap/releases?q=v4+prerelease%3Atrue&expanded=true) [![v2](https://img.shields.io/github/v/release/shamair28/OpenCAFDMap?filter=v2.*&sort=semver&label=v2&color=6e7781)](https://github.com/shamair28/OpenCAFDMap/releases?q=%22%28v2%29%22&expanded=true)
 
 > **Documentation:** [shamair28.github.io/OpenCAFDMap-docs](https://shamair28.github.io/OpenCAFDMap-docs/)
 >
 > This README is an overview. See the docs site for more detailed documentation: setup, every OpenLauncher feature, the tools inside E-Sys, the BimmerCode Backup Editor, updating and contributing.
+
+## Which version?
+
+| | v3 (stable) | v4 (beta, release candidate) |
+|---|---|---|
+| **What it is** | a Python program, installed by `OpenLauncher-Setup.bat` | one `OpenLauncher.exe`: no Python, and faster inside E-Sys |
+| **Get it** | [latest release](https://github.com/shamair28/OpenCAFDMap/releases/latest) | in v3.1.0 or newer: **Updates → Try OpenLauncher v4**, or its zip from the [v4 pre-release](https://github.com/shamair28/OpenCAFDMap/releases?q=v4+prerelease%3Atrue&expanded=true) |
+| **From here on** | fixes | fixes and new features |
+
+You can have both: v4 goes into a folder of its own and leaves v3 as it is. Both get the same names. This README is about v4; v3's is on the [`main`](https://github.com/shamair28/OpenCAFDMap/tree/main) branch.
+
+## What it does
 
 Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then shows a tree of dots. Open CAFD Map rebuilds what it can on your own machine:
 
 - **Value labels from BMW's own coding rules.** Every value still carries the rule that selects it, and it's turned into readable text. For example `wert_02 [SA5AC]` means "value 2, coded when option 5AC is fitted". `[n/a here]` means the rule never applies to your reference vehicle class.
 - **Names from the community.** `names\*.tsv` holds group, function and value names people have found: BimmerCode, screenshots, coding tables, backup diffs. Each name is keyed by CAFD id + datagroup + byte + mask, so it applies to every software version that has that function.
 - **Contributed definition XMLs and cheat sheets.** `definitions\` holds definition files and cheat sheets people have shared, including the public community cheat sheets (GPL-3.0). `names\cheatsheet\` adds BMW names from a cheat sheet whose file can't be shipped. Their names are merged in the same way. A contributed definition is also used directly when your psdzdata doesn't have that CAFD version.
-- **BMW's untrimmed names.** `definitions\untrimmed\bmw\` holds BMW's own group, function and value names (including the `aktiv` / `nicht_aktiv` labels of on/off options) from psdzdata old enough to still carry them: about 100,000 functions and 257,000 values across 249 CAFD ids. They're keyed by each datagroup's exact function layout, so they apply to every software version with that layout and never land where bits moved.
-- **Names from E-Sys Plus's reference CAFDs.** E-Sys Plus shows names for newer, trimmed CAFD versions by looking them up by position in reference CAFDs of its own, so wherever BMW inserted a function, every later name lands on the wrong field. `definitions\untrimmed\transferred\` holds these names put back on the fields they belong to (`untrimmed.py realign`), for 317 CAFD ids: E-Sys 3.35.3 dumps plus Inspelning's E-Sys Plus 3.8.1 reads of every CAFD version ([discussion #9](https://github.com/shamair28/OpenCAFDMap/discussions/9)). A version gets one only where the field, all of its value codes and, for on/off flags, its coding rules and neighbouring fields match. Against BMW's own names, 99.5% agree. They're still always shown as unverified (see below).
+- **BMW's untrimmed names.** `definitions\untrimmed\bmw\` holds BMW's own group, function and value names (including the `aktiv` / `nicht_aktiv` labels of on/off options) from psdzdata old enough to still carry them: about 142,000 functions and 324,000 values across 255 CAFD ids. They're keyed by each datagroup's exact function layout, so they apply to every software version with that layout and never land where bits moved.
+- **Names from E-Sys Plus's reference CAFDs.** E-Sys Plus shows names for newer, trimmed CAFD versions by looking them up by position in reference CAFDs of its own, so wherever BMW inserted a function, every later name lands on the wrong field. `definitions\untrimmed\transferred\` holds these names put back on the fields they belong to (`untrimmed.py realign`), for 333 CAFD ids: E-Sys 3.35.3 dumps plus Inspelning's E-Sys Plus 3.8.1 reads of every CAFD version ([discussion #9](https://github.com/shamair28/OpenCAFDMap/discussions/9)). A version gets one only where the field, all of its value codes and, for on/off flags, its coding rules and neighbouring fields match. Against BMW's own names, 99.5% agree. They're still always shown as unverified (see below).
 
   Both kinds are used twice: built into your definition DB (Backup Editor and E-Sys), and applied by the E-Sys agent at runtime, so even CAFD versions that were never exported get named when you open them.
 - **Option titles.** FP criteria show the factory option's title (`SA5AC High-beam assistant`), from `data\sa_titles.tsv` or your own decrypted ISTA database.
@@ -60,12 +72,12 @@ every ECU or function on your car. For an F82's GHAS (`000007C3`), version 019.0
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/coverage-dark.svg">
-  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis, including F82 under F020, followed by CAFD name coverage by main series: G-chassis 36% of CAFD ids with BMW's own names plus 48% with E-Sys Plus names, F-chassis 68% plus 28%." width="760">
+  <img src="docs/images/coverage-light.svg" alt="E-Sys connection targets by chassis, including F82 under F020, followed by CAFD name coverage by main series: G-chassis 42% of CAFD ids with BMW's own names plus 45% with E-Sys Plus names, F-chassis 80% plus 18%." width="760">
 </picture>
 
-Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 109 of 195 CAFD ids (56%) have BMW's own names and 43 more (22%) E-Sys Plus names.
+Not in the chart: BMW i (I001), Rolls-Royce (RR01/RR11/RR21), Motorrad (K-series) and the other ranges in psdzdata, where 122 of 195 CAFD ids (63%) have BMW's own names and 33 more (17%) E-Sys Plus names.
 
-OpenLauncher works with any main series ([above](#main-series-and-e-sys-connection-target)). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 0.5% of functions carry BMW's own names; about 56% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). OpenLauncher dynamically calculates the rest: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
+OpenLauncher works with any main series ([above](#main-series-and-e-sys-connection-target)). Most current CAFD versions are newer than the last psdzdata that carried names, so across every G020 CAFD version only about 1% of functions carry BMW's own names; about 88% carry a name marked ` (?)` (mostly E-Sys Plus's reference names, realigned). About 10% have no name yet (under 1% in the F030 series). OpenLauncher dynamically calculates those: functions are named from their group, byte and mask, and values are labelled with their coding rules. Untrimmed dumps of CAFDs your series doesn't share with those raise its bar the most ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ### Before / after
 The same BDC NCD (CAFD 00007083) in E-Sys's FDL-Editor, first in stock E-Sys, then in E-Sys started from OpenLauncher:
@@ -83,7 +95,9 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 - Nothing else: OpenLauncher v4 is one program, `OpenLauncher.exe`. It doesn't need Python (v3 does), and also opens in virtual machines and on PCs without OpenGL 2.0 (Windows 10 or 11). If its window looks wrong on your PC, start it with `OpenLauncher.exe --graphics software`.
 
 ## Install
-**v4 is a preview.** For the stable version, use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest).
+**v4 is in beta, and beta 5 is also the release candidate for v4.0.0.** For the stable version, use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest).
+
+**From v3.1.0 or newer:** **Updates → Try OpenLauncher v4** does all of this for you, and copies your settings and `my_names.tsv`. By hand:
 
 1. Download **`OpenCAFDMap.zip`** from the newest v4 pre-release on the [Releases](https://github.com/shamair28/OpenCAFDMap/releases) page.
 2. Extract it into a **new folder**, not over a v3 install, so you can go back any time.
@@ -132,7 +146,7 @@ New OpenLauncher versions are checked when it opens too. Close E-Sys and press *
 
 Only OpenLauncher's own files are replaced: `workspace\`, `config.json` and anything else you keep in the folder stay. Definitions you edited are backed up to `workspace\backups\`, and definitions newer than the ones in the new version are kept.
 
-A preview (`v4.0.0-beta.1`) follows newer previews and then the stable v4. **Open Updater...** lists every release, to go back to an older v4 or to download a v3 into its own folder. Command line: `OpenLauncher.exe updater --launcher [--update] [--tag v4.0.0-beta.1]`.
+A preview (`v4.0.0-beta.5`) follows newer previews and then the stable v4. **Open Updater...** lists every release, to go back to an older v4 or to download a v3 into its own folder. Command line: `OpenLauncher.exe updater --launcher [--update] [--tag v4.0.0-beta.1]`.
 
 **Git clones** follow the branch they are on instead of releases (when that branch is gone from GitHub: the default branch):
 - **Update launcher** runs `git pull --ff-only`, then restarts OpenLauncher. If the program itself changed, it asks you to run `build.ps1` instead.
