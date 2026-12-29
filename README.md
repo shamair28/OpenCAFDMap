@@ -31,7 +31,7 @@ Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then show
   Both kinds are used twice: built into your definition DB (Backup Editor and E-Sys), and applied by the E-Sys agent at runtime, so even CAFD versions that were never exported get named when you open them.
 - **Option titles.** FP criteria show the factory option's title (`SA5AC High-beam assistant`), from `data\sa_titles.tsv` or your own decrypted ISTA database.
 
-- **BMW's names of hardware and software** (from the version after 4.0.0-beta.5 on). In every SVT and TAL tree of E-Sys, a part shows BMW's own name next to its number: `SWFK_00009C9D_070_130_010 [G20_B46B20O1_AWD_USA_SULEV30_190kW_400Nm_SND_PVL]`, `BTLD_00004295_001_045_001 [Bootloader B48 DME-84T0]`. 26,374 parts, from `data\sw_names.tsv.gz` (made from BMW's KIS database, which you don't need). The names are only on the screen, never in a file E-Sys saves.
+- **BMW's names of hardware and software.** In the SVT and TAL trees of E-Sys, a part shows BMW's own name next to its number: `SWFK_00009C9D_070_130_010 [G20_B46B20O1_AWD_USA_SULEV30_190kW_400Nm_SND_PVL]`, `BTLD_00004295_001_045_001 [Bootloader B48 DME-84T0]`. 26,374 parts, from `data\sw_names.tsv.gz` (made from BMW's KIS database, which you don't need). The names are only on the screen, never in a file E-Sys saves.
 
 - **BMW-style placeholders** for everything not named yet: `<Group>_<start>_<end>_<mask>`, e.g. `PfFesMaster_9_9_255`.
 
@@ -97,7 +97,7 @@ It also includes a **BimmerCode Backup Editor**: edit parameters inside BimmerCo
 - Nothing else: OpenLauncher v4 is one program, `OpenLauncher.exe`. It doesn't need Python (v3 does), and also opens in virtual machines and on PCs without OpenGL 2.0 (Windows 10 or 11). If its window looks wrong on your PC, start it with `OpenLauncher.exe --graphics software`.
 
 ## Install
-**v4 is in beta, and beta 5 is also the release candidate for v4.0.0.** For the stable version, use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest).
+**v4 is in beta, and beta 6 is also the release candidate for v4.0.0.** For the stable version, use [v3](https://github.com/shamair28/OpenCAFDMap/releases/latest).
 
 **From v3.1.0 or newer:** **Updates → Try OpenLauncher v4** does all of this for you, and copies your settings and `my_names.tsv`. By hand:
 
@@ -148,7 +148,7 @@ New OpenLauncher versions are checked when it opens too. Close E-Sys and press *
 
 Only OpenLauncher's own files are replaced: `workspace\`, `config.json` and anything else you keep in the folder stay. Definitions you edited are backed up to `workspace\backups\`, and definitions newer than the ones in the new version are kept.
 
-A preview (`v4.0.0-beta.5`) follows newer previews and then the stable v4. **Open Updater...** lists every release, to go back to an older v4 or to download a v3 into its own folder. Command line: `OpenLauncher.exe updater --launcher [--update] [--tag v4.0.0-beta.1]`.
+A preview (`v4.0.0-beta.6`) follows newer previews and then the stable v4. **Open Updater...** lists every release, to go back to an older v4 or to download a v3 into its own folder. Command line: `OpenLauncher.exe updater --launcher [--update] [--tag v4.0.0-beta.1]`.
 
 **Git clones** follow the branch they are on instead of releases (when that branch is gone from GitHub: the default branch):
 - **Update launcher** runs `git pull --ff-only`, then restarts OpenLauncher. If the program itself changed, it asks you to run `build.ps1` instead.
