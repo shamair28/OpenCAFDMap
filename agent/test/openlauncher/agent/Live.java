@@ -325,6 +325,7 @@ public final class Live {
     File bak = new File(new File(home, "SVT"), "SVTBak");
     Thread.sleep(1500);
     check(!bak.exists(), "no backup of an SVT from a file");
+    softwareNames(doc[1]);
     com.bmw.esys.domain.svt.SvtLogic logic = (com.bmw.esys.domain.svt.SvtLogic) doc[0];
     // a new document, as after a read (E-Sys reports nothing when it's given the one it has)
     com.bmw.esys.domain.jaxb.svt.TSVT model = Jaxb.typed(com.bmw.esys.domain.jaxb.svt.TSVT.class, new javax.xml.namespace.QName("http://bmw.com/2005/psdz.data.svt", "svt"))
@@ -334,6 +335,36 @@ public final class Live {
     byte[] xml = Files.readAllBytes(new File(bak, saved[0]).toPath());
     check(saved.length == 1 && saved[0].matches("[A-Z]\\w{3}_.{7}\\.xml"), "an SVT read from the vehicle is saved as " + saved[0].replaceAll("_.{7}", "_*******"));
     check(Backup.same(xml, Files.readAllBytes(new File(System.getProperty("live.svt")).toPath())), "the backup is the same SVT (" + xml.length / 1024 + " KB)");
+  }
+
+  /** BMW's names on the rows of the open SVT, and none of them in the file E-Sys saves */
+  private static void softwareNames(Object fileHandling) throws Exception {
+    JTree tree = await("the SVT's tree", 10, () -> edt(() -> {
+      List<JTree> l = all(frame, JTree.class, t -> t.isShowing() && t.getRowCount() > 0);
+      return l.isEmpty() ? null : l.get(0);
+    }));
+    int[] n = new int[2];
+    String[] example = new String[1];
+    long t0 = System.nanoTime();
+    edt(() -> {
+      for (int i = 0; i < tree.getRowCount() && i < 20000; i++) tree.expandRow(i);
+      for (int i = 0; i < tree.getRowCount(); i++) {
+        Object node = tree.getPathForRow(i).getLastPathComponent();
+        String drawn = ((JLabel) tree.getCellRenderer().getTreeCellRendererComponent(tree, node, false, true, true, i, false)).getText();
+        if (!drawn.matches("[A-Z]{4}_[0-9A-F]{8}_\\d{3}_\\d{3}_\\d{3}.*")) continue;
+        n[0]++;
+        if (drawn.endsWith("]")) { n[1]++; if (drawn.startsWith("SWF")) example[0] = drawn; }
+      }
+      return null;
+    });
+    check(n[0] > 20 && n[1] >= n[0] * 9 / 10, n[1] + " of " + n[0] + " parts have their name (" + tree.getRowCount() + " rows, " + (System.nanoTime() - t0) / 1000000 + " ms), like " + example[0]);
+    picture("svt");
+    File copy = new File(OUT, "saved.xml");
+    java.lang.reflect.Method saveAs = fileHandling.getClass().getMethod("saveAs", File.class);
+    saveAs.setAccessible(true);
+    edt(() -> { saveAs.invoke(fileHandling, copy); return null; });
+    byte[] xml = Files.readAllBytes(copy.toPath());
+    check(Backup.same(xml, Files.readAllBytes(new File(System.getProperty("live.svt")).toPath())), "E-Sys saves the same SVT, without the names (" + xml.length / 1024 + " KB)");
   }
 
   /** puts an FA into E-Sys the way E-Sys does after reading it from a car */

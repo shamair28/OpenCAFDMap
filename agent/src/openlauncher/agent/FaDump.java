@@ -43,14 +43,19 @@ public final class FaDump {
     out.mkdirs();
     Psdz.API.start();
     File root = new File(Psdz.API.root(), "psdzdata");
-    String version = "unknown";
-    String[] names = root.list();
-    for (String n : names == null ? new String[0] : names) if (n.toLowerCase(java.util.Locale.ROOT).endsWith(".ver")) version = n.substring(0, n.length() - 4);
-    try (PrintWriter w = writer("psdzdata.txt")) { w.println(version); }
+    try (PrintWriter w = writer("psdzdata.txt")) { w.println(version(root)); }
     mappings(new File(new File(root, "swe"), "fafp"));
     knowledgeBases(root);
     Decrypt.say("DONE FA Helper dump in " + out);
     System.exit(0);
+  }
+
+  /** "PSdZData 4.62.21 Lite", from the name of its .ver file */
+  static String version(File root) {
+    String version = "unknown";
+    String[] names = root.list();
+    for (String n : names == null ? new String[0] : names) if (n.toLowerCase(java.util.Locale.ROOT).endsWith(".ver")) version = n.substring(0, n.length() - 4);
+    return version;
   }
 
   private static void mappings(File dir) throws Exception {
@@ -105,7 +110,10 @@ public final class FaDump {
     return n;
   }
 
-  private static void knowledgeBases(File root) throws Exception {
+  interface Kis { void read(File dir, Connection c) throws Exception; }
+
+  /** Opens every KIS knowledge base of a PSdZData folder, read-only, one after the other. */
+  static void eachKis(File root, Kis kis) throws Exception {
     URL jar = new File(new File(root, "extLibs"), "kis.jar").toURI().toURL();
     try (URLClassLoader l = new URLClassLoader(new URL[] { jar }, ClassLoader.getSystemClassLoader().getParent())) {
       Driver driver = (Driver) l.loadClass("org.hsqldb.jdbc.JDBCDriver").getDeclaredConstructor().newInstance();
@@ -117,18 +125,26 @@ public final class FaDump {
         p.setProperty("password", "");
         String url = "jdbc:hsqldb:file:" + new File(dir, "KIS").getPath().replace('\\', '/') + ";readonly=true;ifexists=true;shutdown=true";
         // shutdown=true closes the read-only database with the connection
-        try (Connection c = driver.connect(url, p); PrintWriter w = writer("kis_" + dir.getName() + ".tsv")) {
-          w.println("# KIS " + dir.getName());
-          int v = rows(c, w, "version", ".", "SELECT VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH FROM KIS.INFORMATIONWISSENSBASIS");
-          int t = rows(c, w, "type", "\t", "SELECT NAME, TYPMERKMALE, BESCHREIBUNG FROM KIS.FAHRZEUGTYP");
-          int k = rows(c, w, "class", "\t", "SELECT f.NAME, s.SALAPA, s.AST_KLASSE FROM KIS.SALAPA s JOIN KIS.FAHRZEUGTYP f ON f.ID = s.FAHRZEUGTYP_ID");
-          int d = rows(c, w, "window", "\t", "SELECT f.NAME, t.SALAPA, t.VBA_VON, t.VBA_BIS FROM KIS.TYPINHALT_VBA t JOIN KIS.FAHRZEUGTYP f ON f.ID = t.FAHRZEUGTYP_ID");
-          int e = rows(c, w, "ekw", "\t", "SELECT EKW_WORT, MAPPING_ART, MAPPING FROM KIS.EKWMAPPING");
-          Decrypt.say("PROGRESS KIS " + dir.getName() + ": version rows " + v + ", type keys " + t + ", class rows " + k + ", windows " + d + ", E/K-word mappings " + e);
+        try (Connection c = driver.connect(url, p)) {
+          kis.read(dir, c);
         } catch (Exception e) {
           Decrypt.say("NOTE KIS " + dir.getName() + ": " + e);
         }
       }
     }
+  }
+
+  private static void knowledgeBases(File root) throws Exception {
+    eachKis(root, (dir, c) -> {
+      try (PrintWriter w = writer("kis_" + dir.getName() + ".tsv")) {
+        w.println("# KIS " + dir.getName());
+        int v = rows(c, w, "version", ".", "SELECT VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH FROM KIS.INFORMATIONWISSENSBASIS");
+        int t = rows(c, w, "type", "\t", "SELECT NAME, TYPMERKMALE, BESCHREIBUNG FROM KIS.FAHRZEUGTYP");
+        int k = rows(c, w, "class", "\t", "SELECT f.NAME, s.SALAPA, s.AST_KLASSE FROM KIS.SALAPA s JOIN KIS.FAHRZEUGTYP f ON f.ID = s.FAHRZEUGTYP_ID");
+        int d = rows(c, w, "window", "\t", "SELECT f.NAME, t.SALAPA, t.VBA_VON, t.VBA_BIS FROM KIS.TYPINHALT_VBA t JOIN KIS.FAHRZEUGTYP f ON f.ID = t.FAHRZEUGTYP_ID");
+        int e = rows(c, w, "ekw", "\t", "SELECT EKW_WORT, MAPPING_ART, MAPPING FROM KIS.EKWMAPPING");
+        Decrypt.say("PROGRESS KIS " + dir.getName() + ": version rows " + v + ", type keys " + t + ", class rows " + k + ", windows " + d + ", E/K-word mappings " + e);
+      }
+    });
   }
 }

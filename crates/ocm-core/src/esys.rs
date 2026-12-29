@@ -87,7 +87,7 @@ pub const LAUNCH_OPTIONS: &[(&str, &str, &str)] = &[
     (
         "launch_labels",
         "Name Injection",
-        "Names and value labels in the CAF / FDL trees and the vehicle profile",
+        "Names in the CAF / FDL trees and the vehicle profile, BMW's part names in SVT and TAL trees",
     ),
     (
         "launch_on_demand",

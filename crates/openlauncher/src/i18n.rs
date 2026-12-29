@@ -262,8 +262,8 @@ fn lookup_zh(text: &str) -> Option<&'static str> {
         "English" => "英语",
         "German (Deutsch)" => "德语",
         "Name Injection" => "注入名称",
-        "Names and value labels in the CAF / FDL trees and the vehicle profile" => {
-            "在 CAF / FDL 树和车辆配置里显示名称和取值说明"
+        "Names in the CAF / FDL trees and the vehicle profile, BMW's part names in SVT and TAL trees" => {
+            "在 CAF / FDL 树和车辆配置里显示名称和取值说明，在 SVT 和 TAL 树里显示宝马的零件名称"
         }
         "Build labels on demand" => "按需生成名称",
         "New CAFD versions are labelled in the background" => "新的 CAFD 版本在后台补上名称",

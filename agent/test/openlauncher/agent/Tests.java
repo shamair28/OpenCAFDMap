@@ -609,6 +609,54 @@ public final class Tests {
     return r;
   }
 
+  private static SwNames softwareNames() throws Exception {
+    SwNames n = new SwNames();
+    n.load(file("sw/sw_names.tsv.gz", "# header\n00009C9D\tG20_B46B20O1_AWD_USA\n00004295\tBootloader B48 [DME]\n0000FD13\tANC G66 / ANC NB5\nFFFFFFF1\tlast\n"));
+    return n;
+  }
+
+  static void testSoftwareNames() throws Exception {
+    SwNames n = softwareNames();
+    eq("SWFK_00009C9D_070_130_010 [G20_B46B20O1_AWD_USA]", n.named("SWFK_00009C9D_070_130_010", true));
+    eq("swfk_00009c9d.bin.070_130_010 [G20_B46B20O1_AWD_USA]", n.named("swfk_00009c9d.bin.070_130_010", true));
+    eq("BTLD_00004295_001_045_001 [Bootloader B48 [DME]]", n.named("BTLD_00004295_001_045_001", true));
+    eq("ID=00009C9D [G20_B46B20O1_AWD_USA]", n.named("ID=00009C9D", true));    // the TAL editor
+    eq(null, n.named("ID=00009C9D", false));                                     // an SVT: its parent row has the name
+    eq("SwDeploy_SWFK_00009C9D_070_130_010 [G20_B46B20O1_AWD_USA]", n.named("SwDeploy_SWFK_00009C9D_070_130_010", false));
+    eq("SWFL_FFFFFFF1_001_000_000 [last]", n.named("SWFL_FFFFFFF1_001_000_000", true));
+    for (String other : new String[] { "SWFL_00009C9E_001_000_000", "CAF [CAFD_00009C9D]", "ID=tl_1", "ID=00009C9D0", "SGBM_00009C9D_001_000_000", "DiagAddress=40", "", "DME" })
+      eq(null, n.named(other, true));
+    eq(null, new SwNames().named("SWFK_00009C9D_070_130_010", true));                  // the table isn't loaded (yet)
+  }
+
+  /** A tree draws all rows with one label: a name may only be on its own row, once, whatever row came before. */
+  static void testSoftwareNamesInATree() throws Exception {
+    javax.swing.SwingUtilities.invokeAndWait(() -> {
+      try {
+        String[] rows = { "DME", "SWFK_00009C9D_070_130_010", "SWFK_00009C9D_070_130_010", "SWFL_00000001_001_000_000", "BTLD_00004295_001_045_001", "Bootloader B48 [DME]" };
+        javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("SVT");
+        for (String t : rows) root.add(new javax.swing.tree.DefaultMutableTreeNode(t));
+        javax.swing.JTree tree = new javax.swing.JTree(root);
+        int before = tree.getPathBounds(tree.getPathForRow(2)).width;
+        softwareNames().watch(tree);
+        yes(tree.getPathBounds(tree.getPathForRow(2)).width > before + 50, "the row is measured with its name");
+        for (int again = 0; again < 2; again++) {
+          Random order = new Random(7);
+          for (int k = 0; k < 400; k++) {
+            int i = order.nextInt(rows.length);
+            Object node = root.getChildAt(i);
+            String drawn = ((javax.swing.JLabel) tree.getCellRenderer().getTreeCellRendererComponent(tree, node, false, false, true, i + 1, false)).getText();
+            eq(i == 1 || i == 2 ? rows[i] + " [G20_B46B20O1_AWD_USA]" : i == 4 ? rows[i] + " [Bootloader B48 [DME]]" : rows[i], drawn);
+            eq(rows[i], node.toString());                                       // only on the screen
+          }
+          tree.setCellRenderer(new javax.swing.tree.DefaultTreeCellRenderer()); // E-Sys may set its own one later
+        }
+      } catch (Exception e) {
+        throw new IllegalStateException(e);
+      }
+    });
+  }
+
   static void testLinkCheckKnowsWhichClassesAnESysNeeds() {
     eq(true, LinkCheck.applies("openlauncher/agent/Caf3$GroupOf.class", true));
     eq(false, LinkCheck.applies("openlauncher/agent/Caf3.class", false));

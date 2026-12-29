@@ -31,6 +31,8 @@ Current psdzdata ships CAFDs with every FDL name trimmed to `.`. E-Sys then show
   Both kinds are used twice: built into your definition DB (Backup Editor and E-Sys), and applied by the E-Sys agent at runtime, so even CAFD versions that were never exported get named when you open them.
 - **Option titles.** FP criteria show the factory option's title (`SA5AC High-beam assistant`), from `data\sa_titles.tsv` or your own decrypted ISTA database.
 
+- **BMW's names of hardware and software** (from the version after 4.0.0-beta.5 on). In every SVT and TAL tree of E-Sys, a part shows BMW's own name next to its number: `SWFK_00009C9D_070_130_010 [G20_B46B20O1_AWD_USA_SULEV30_190kW_400Nm_SND_PVL]`, `BTLD_00004295_001_045_001 [Bootloader B48 DME-84T0]`. 26,374 parts, from `data\sw_names.tsv.gz` (made from BMW's KIS database, which you don't need). The names are only on the screen, never in a file E-Sys saves.
+
 - **BMW-style placeholders** for everything not named yet: `<Group>_<start>_<end>_<mask>`, e.g. `PfFesMaster_9_9_255`.
 
 **A name ending in ` (?)` isn't proven for the CAFD version you have open: check it before coding.** It was found on another version, or E-Sys Plus transferred it, and the comment says which. Names without the mark are BMW's own for that layout, rows scoped to that version (`names\versioned\`, a definition made from that version), or your own `my_names.tsv`.

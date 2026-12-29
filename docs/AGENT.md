@@ -52,7 +52,11 @@ for byte those of 25.10.
    ones in ocm-core (`untrimmed.rs`), and a change to them has to be made in both.
 4. If there is no definition yet, `OnDemand` decrypts the CAFD with E-Sys's PsdZ and runs `OpenLauncher.exe runtime-defs`. When the file is there, the
    tree gets the full labels. A new version of a definition (**Update definitions**) reaches open files the same way, within a second.
-5. `Tools` adds the OpenLauncher section when E-Sys's navigation bar shows up; `Backup` listens to E-Sys's FA and SVT documents.
+5. `SwNames` shows BMW's names of hardware, software and bootloaders in the SVT and TAL trees. A tree draws all its rows with one label, and Swing tells a
+   listener whenever that label gets another row's text; the listener adds ` [name]` there. So it's in every editor, rows are measured with it, and E-Sys's
+   data never has it. The names come from `data\sw_names.tsv.gz`, by SGBM number (no two process classes share one, and versions don't matter). No KIS on
+   the user's PC is opened. Without the file nothing is added.
+6. `Tools` adds the OpenLauncher section when E-Sys's navigation bar shows up; `Backup` listens to E-Sys's FA and SVT documents.
 
 `agent/src/openlauncher/agent/`:
 
@@ -62,12 +66,14 @@ for byte those of 25.10.
 | `Esys` | **what differs between the windows of E-Sys versions**, and the private parts of E-Sys we need |
 | `Caf`, `Profile`, `Orders`, `Psdz` | **what differs between their documents**: CAFDs, vehicle profiles, vehicle orders, PsdZ. Everything else uses these. The classes ending in `25` are for E-Sys 25.x and 26.x, those ending in `3` for 3.x; only the ones that fit are ever loaded |
 | `TreeWatch`, `Names`, `Def`, `Pack`, `Labeller`, `OnDemand` | names |
+| `SwNames` | BMW's names of hardware and software in SVT and TAL trees |
 | `EditRow` | makes room for E-Sys's drop-down list when a value with a long label is edited |
 | `Tools`, `CompareNcd`, `CheatSheet`, `FaHelper` + `FaTables`, `Dtc` + `Hsfz` | the OpenLauncher section |
 | `Backup` | FA / SVT auto-backup |
 | `Decrypt`, `Jaxb` | decryption (also headless), E-Sys's model objects as XML |
 | `LinkCheck` | does an E-Sys version have everything we use? |
 | `FaDump` | maintainer tool for the `data\fa` tables |
+| `SwDump` | maintainer tool for `data\sw_names.tsv.gz`: `OpenLauncher.exe esys run SwDump <file>` reads the names from every KIS in the psdzdata (Lite is enough), about a minute. Run it for a new psdzdata and put the file on the default branch |
 
 ### E-Sys versions
 | E-Sys | Java | |

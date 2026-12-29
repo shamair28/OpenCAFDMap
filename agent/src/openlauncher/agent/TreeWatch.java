@@ -24,6 +24,7 @@ final class TreeWatch implements PropertyChangeListener {
   private final Names names;
   private final Set<JTree> trees = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
   private final boolean labels;
+  private final SwNames parts;
   /** told when a tree shows another document, or its document got new names (the Cheat Sheet follows the FDL editor with it) */
   final List<java.util.function.Consumer<JTree>> listeners = new CopyOnWriteArrayList<>();
 
@@ -31,11 +32,13 @@ final class TreeWatch implements PropertyChangeListener {
   TreeWatch(Names names, boolean labels) {
     this.names = names;
     this.labels = labels;
+    parts = labels ? new SwNames() : null;
   }
 
   void start() {
     Ui.onAdded(JTree.class, this::watch);
     if (!labels) return;
+    Ui.background("Software names", () -> parts.load(new java.io.File(new java.io.File(Props.dir("root"), "data"), SwNames.FILE)));
     if (names.onDemand != null) names.onDemand.built = this::check;
     Thread t = new Thread(() -> {
       while (true) {
@@ -51,7 +54,10 @@ final class TreeWatch implements PropertyChangeListener {
   private void watch(JTree tree) {
     if (!trees.add(tree)) return;
     tree.addPropertyChangeListener(JTree.TREE_MODEL_PROPERTY, this);
-    if (labels) tree.addContainerListener(new EditRow());
+    if (labels) {
+      tree.addContainerListener(new EditRow());
+      parts.watch(tree);
+    }
     show(tree);
   }
 
