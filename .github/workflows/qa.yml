@@ -4,19 +4,22 @@ name: QA
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["ocm/**", "esys/**", "tests/**", "openlauncher.py", "names/**", "definitions/**", "data/**",
-            ".github/workflows/qa.yml"]
   push:
     paths: ["ocm/**", "esys/**", "tests/**", "openlauncher.py", "names/**", "definitions/**", "data/**",
             ".github/workflows/qa.yml"]
 jobs:
   tests:
+    name: QA (Python ${{ matrix.python-version }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - name: Compile every Python file
         run: python -W error::SyntaxWarning -m compileall -q ocm tests openlauncher.py
       - name: Regression tests
